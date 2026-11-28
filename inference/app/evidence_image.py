@@ -13,15 +13,27 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import imagelimits
+
 MARKER_SIZE_MM = 200.0
 FACE_MODEL = Path(__file__).resolve().parents[2] / "models" / "privacy" / "face_detection_yunet_2023mar.onnx"
 _aruco = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), cv2.aruco.DetectorParameters())
 
 
+MAX_BYTES = 10 * 1024 * 1024
+
+
 def _decode(data: bytes) -> np.ndarray:
+    if not data:
+        raise ValueError("No image bytes received. Take the photo again.")
+    if len(data) > MAX_BYTES:
+        raise ValueError("Photo is larger than 10 MB. Take the photo again at a normal camera setting.")
+    too_big = imagelimits.too_many_pixels(data)
+    if too_big:
+        raise ValueError(imagelimits.too_large_message(too_big))
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
-        raise ValueError("Not a readable image.")
+        raise ValueError("Not a readable image. Take the photo again with the in-app camera.")
     return image
 
 
@@ -74,7 +86,7 @@ def process(data: bytes, watermark: str | None = None, max_edge: int = 1600) -> 
     h, w = image.shape[:2]
     if max(h, w) > max_edge:
         ratio = max_edge / max(h, w)
-        image = cv2.resize(image, (int(w * ratio), int(h * ratio)), interpolation=cv2.INTER_AREA)
+        image = cv2.resize(image, (max(1, int(w * ratio)), max(1, int(h * ratio))), interpolation=cv2.INTER_AREA)
     faces = _find_faces(image)
     _blur(image, faces or [])
     if watermark:

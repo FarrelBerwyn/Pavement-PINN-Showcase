@@ -10,6 +10,8 @@ import io
 import cv2
 import numpy as np
 
+from . import imagelimits
+
 try:  # HEIC/HEIF/AVIF support; optional so the service still starts without it
     import pillow_heif
 
@@ -57,6 +59,10 @@ def to_jpeg(data: bytes, max_side: int = 1920) -> bytes:
         raise ConvertError("Empty file.")
     if len(data) > MAX_INPUT_BYTES:
         raise ConvertError("File larger than 25 MB.")
+    # Checked before either decoder: Pillow's own bomb guard would just hand the file to OpenCV.
+    too_big = imagelimits.too_many_pixels(data)
+    if too_big:
+        raise ConvertError(imagelimits.too_large_message(too_big))
     out = _via_pillow(data, max_side) or _via_opencv(data, max_side)
     if out is None:
         raise ConvertError("Not a readable image.")

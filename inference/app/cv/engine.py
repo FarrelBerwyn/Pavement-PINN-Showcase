@@ -28,6 +28,8 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from .. import imagelimits
+
 from . import scene as scene_mod
 
 MODELS_DIR = Path(__file__).resolve().parents[3] / "models" / "cv"
@@ -94,7 +96,7 @@ class _Runtime:
         import openvino as ov
 
         if not REGISTRY_PATH.exists():
-            raise CvError("MODEL_UNAVAILABLE", f"No CV registry at {REGISTRY_PATH}.")
+            raise CvError("MODEL_UNAVAILABLE", f"No CV model registry ({REGISTRY_PATH.name}) is installed on this server.")
         self.registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
         self.core = ov.Core()
         self.openvino_version = ov.__version__
@@ -170,6 +172,9 @@ def decode_image(data: bytes) -> np.ndarray:
     head = data[:12]
     if not (head[:3] == b"\xff\xd8\xff" or head[:8] == b"\x89PNG\r\n\x1a\n" or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")):
         raise CvError("INVALID_IMAGE", "Image content is not JPEG, PNG or WebP.")
+    too_big = imagelimits.too_many_pixels(data)
+    if too_big:
+        raise CvError("INVALID_IMAGE", imagelimits.too_large_message(too_big))
     # IMREAD_COLOR applies EXIF orientation; metadata is not kept beyond decoding.
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
@@ -180,7 +185,7 @@ def decode_image(data: bytes) -> np.ndarray:
 def assess_quality(bgr: np.ndarray) -> dict:
     h, w = bgr.shape[:2]
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    small = cv2.resize(gray, (min(w, 1024), int(h * min(w, 1024) / w))) if w > 1024 else gray
+    small = cv2.resize(gray, (1024, max(1, int(h * 1024 / w)))) if w > 1024 else gray
     sharpness = float(cv2.Laplacian(small, cv2.CV_64F).var())
     brightness = float(gray.mean())
     warnings: list[str] = []
@@ -208,7 +213,7 @@ def letterbox(bgr: np.ndarray, size: int) -> tuple[np.ndarray, float, tuple[int,
     """Resize keeping aspect ratio and pad to size x size with grey 114 (Ultralytics convention)."""
     h, w = bgr.shape[:2]
     r = min(size / h, size / w)
-    nh, nw = round(h * r), round(w * r)
+    nh, nw = max(1, round(h * r)), max(1, round(w * r))  # a 4000x2 strip must not round to 0
     resized = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_LINEAR)
     top, left = (size - nh) // 2, (size - nw) // 2
     canvas = np.full((size, size, 3), 114, dtype=np.uint8)

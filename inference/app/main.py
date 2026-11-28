@@ -270,9 +270,9 @@ async def cv_submit_job(request: Request) -> dict:
     data = await request.body()
     try:
         cv_engine.decode_image(data)  # reject bad input before queueing
+        return cv_jobs.submit(data)  # BUSY (429) when the queue is full
     except cv_engine.CvError as exc:
         raise _cv_error(exc) from exc
-    return cv_jobs.submit(data)
 
 
 @app.get("/v1/cv/jobs/{job_id}")
@@ -288,7 +288,8 @@ async def cv_analyze_video(request: Request, fps: float = 1.0) -> dict:
     if not 0.1 <= fps <= 10:
         raise HTTPException(status_code=422, detail={"code": "VALIDATION", "message": "fps must be between 0.1 and 10."})
     try:
-        return cv_video.analyze_video(await request.body(), fps=fps)
+        # Synchronous decode + inference: off the event loop, or every other request waits for the video.
+        return await run_in_threadpool(cv_video.analyze_video, await request.body(), fps=fps)
     except cv_engine.CvError as exc:
         raise _cv_error(exc) from exc
 
