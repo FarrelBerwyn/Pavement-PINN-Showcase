@@ -1,0 +1,3 @@
+bujt_id,bujt_name,ruas_name,osm_operator_aliases,route_to_office_id,status,source,notes
+bujt-jasamarga,PT Jasa Marga (Persero) Tbk,,jasa marga;jasamarga,bujt-jasamarga,TODO_VERIFY,Daftar BUJT BPJT (belum dicocokkan per ruas),Pencocokan hanya lewat tag operator OSM
+bujt-cmnp,PT Citra Marga Nusaphala Persada Tbk,,citra marga;cmnp,bujt-cmnp,TODO_VERIFY,Daftar BUJT BPJT (belum dicocokkan per ruas),Pencocokan hanya lewat tag operator OSM

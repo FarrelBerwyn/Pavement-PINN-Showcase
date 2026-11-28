@@ -1,0 +1,5 @@
+region_code,region_name,role_as_written,wage_idr_per_day,unit,source_doc,source_page,status,notes
+3215,Kabupaten Karawang,Mandor,165000,OH,Perbup Karawang 28/2025,230,OFFICIAL,Direkonstruksi dari suite uji proyek
+3215,Kabupaten Karawang,Tukang,150000,OH,Perbup Karawang 28/2025,230,OFFICIAL,Direkonstruksi dari suite uji proyek
+3215,Kabupaten Karawang,Pekerja,138000,OH,Perbup Karawang 28/2025,230,OFFICIAL,Direkonstruksi dari suite uji proyek
+3215,Kabupaten Karawang,Operator Alat Berat,100000,OH,Perbup Karawang 28/2025,230,OFFICIAL,Tertulis lebih rendah dari Pekerja; ditampilkan apa adanya

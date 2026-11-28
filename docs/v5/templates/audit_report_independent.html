@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<!--
+  Independent Repair Audit Report template (07 §11), rebuilt 2026-11.
+  Rules this file must keep (checked by tests/unit/v5-capture.test.ts):
+  - No government kop, emblem or logo, and no <img> in the template body; only the QR code
+    fragment is inserted by the renderer through {{verify_qr}}.
+  - Must say it is not an official government document ("bukan naskah dinas").
+  - Neutral wording only: the banned-word checker runs over the rendered text. The legal
+    disclaimer below names restricted terms only to deny them, in the exact sentence the
+    checker whitelists.
+  - Every {{placeholder}} must be supplied by server/v5/documents.ts buildPlaceholders().
+  Values arrive HTML-escaped; *_table, *_list and *_block placeholders are pre-rendered HTML.
+-->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Laporan Audit Perbaikan Independen {{doc_id}}</title>
+<style>
+  @font-face { font-family: "Barlow"; src: url("fonts/Barlow-Regular.ttf") format("truetype"); font-weight: 400; }
+  @font-face { font-family: "Barlow"; src: url("fonts/Barlow-SemiBold.ttf") format("truetype"); font-weight: 600; }
+  @font-face { font-family: "Barlow Condensed"; src: url("fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); font-weight: 600; }
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Barlow", "Helvetica Neue", Arial, sans-serif; font-size: 9.6pt; line-height: 1.42; color: #1b1f24; }
+  h1, h2, h3 { font-family: "Barlow Condensed", "Barlow", Arial, sans-serif; font-weight: 600; margin: 0; }
+  h1 { font-size: 19pt; letter-spacing: 0.2px; }
+  h2 { font-size: 12.5pt; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid #1b1f24; break-after: avoid; }
+  h2 .sec { display: inline-block; min-width: 24px; margin-right: 4px; color: #6a5300; }
+  h3 { font-size: 10.5pt; margin: 10px 0 4px; break-after: avoid; }
+  p { margin: 4px 0; }
+  .muted { color: #5b636d; }
+  .mono { font-family: "DejaVu Sans Mono", "Courier New", monospace; font-size: 7.6pt; word-break: break-all; }
+  .num { text-align: right; white-space: nowrap; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 8px; border-bottom: 3px solid #f2b705; }
+  .header .kicker { font-size: 8pt; letter-spacing: 1.2px; text-transform: uppercase; color: #5b636d; }
+  .header .meta { text-align: right; font-size: 8.4pt; }
+  .notice { margin: 8px 0 4px; padding: 7px 9px; border: 1px solid #c9ced4; border-left: 4px solid #f2b705; background: #fbfaf3; font-size: 8.6pt; }
+  .watermark { color: #9b1c1c; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
+  th, td { padding: 4px 6px; vertical-align: top; text-align: left; border-bottom: 0.6px solid #d6dade; }
+  thead th { background: #eef0f2; font-weight: 600; font-size: 8.4pt; border-bottom: 1px solid #9aa2ab; }
+  table.kv th { width: 34%; background: #f6f7f8; font-weight: 600; }
+  table.data tr { break-inside: avoid; }
+  ul, ol { margin: 4px 0 6px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  .status { display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 7.2pt; font-weight: 600; letter-spacing: 0.3px; border: 0.8px solid; white-space: nowrap; }
+  .status-measured { color: #0d5c2e; border-color: #0d5c2e; background: #eaf6ee; }
+  .status-official { color: #0b3d75; border-color: #0b3d75; background: #e8f0fa; }
+  .status-input { color: #3d444c; border-color: #6d7680; background: #f2f3f5; }
+  .status-assumed { color: #7a4d00; border-color: #b07400; background: #fff5e0; }
+  .status-ai { color: #5a1d7a; border-color: #5a1d7a; background: #f4ecf9; }
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 6px 0; }
+  .summary-grid div { padding: 5px 7px; background: #f6f7f8; border-radius: 3px; }
+  .summary-grid .label { display: block; font-size: 7.6pt; text-transform: uppercase; letter-spacing: 0.6px; color: #5b636d; }
+  .verify { display: flex; gap: 12px; align-items: flex-start; padding: 8px; border: 1px solid #c9ced4; border-radius: 4px; break-inside: avoid; }
+  .verify .qr { flex: 0 0 auto; }
+  .legal { break-inside: avoid; font-size: 8pt; color: #3d444c; border-top: 1px solid #c9ced4; padding-top: 6px; margin-top: 14px; }
+  .section { break-inside: auto; }
+  .legend span { margin-right: 6px; }
+  footer { margin-top: 10px; font-size: 7.6pt; color: #5b636d; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="kicker">Laporan independen &middot; bukan naskah dinas</div>
+    <h1>Laporan Audit Perbaikan Jalan</h1>
+    <p class="muted">Disusun otomatis dari catatan kejadian bertanda tangan digital pada sistem PAVEMENT-PINN.</p>
+  </div>
+  <div class="meta">
+    <div><strong>{{doc_id}}</strong></div>
+    <div>Versi {{doc_version}}</div>
+    <div>Diterbitkan {{issued_at_wib}}</div>
+    <div class="muted">{{supersedes_line}}</div>
+  </div>
+</div>
+
+<div class="notice">
+  Dokumen ini adalah laporan independen yang dibuat oleh operator platform, <strong>bukan naskah dinas</strong> dan
+  tidak dikeluarkan oleh instansi pemerintah mana pun. Isi dokumen ini menyajikan fakta yang tercatat beserta status
+  sumbernya, untuk membantu instansi berwenang melakukan verifikasi. <span class="watermark">{{demo_watermark}}</span>
+</div>
+
+<h2><span class="sec">1</span>Ringkasan</h2>
+<div class="summary-grid">
+  <div><span class="label">Kode laporan publik</span>{{public_code}}</div>
+  <div><span class="label">Nomor kasus</span>{{case_id}}</div>
+  <div><span class="label">Ruas jalan</span>{{road_name}}</div>
+  <div><span class="label">Instansi yang dituju</span>{{authority_name}}</div>
+  <div><span class="label">Estimasi biaya wajar</span>{{cost_summary}}</div>
+  <div><span class="label">Nilai yang dilaporkan</span>{{reported_spend}}</div>
+</div>
+<p class="legend muted">Status sumber data:
+  <span class="status status-measured">TERUKUR</span>
+  <span class="status status-official">RESMI</span>
+  <span class="status status-input">MASUKAN</span>
+  <span class="status status-assumed">ASUMSI</span>
+  <span class="status status-ai">PERKIRAAN AI</span>
+  &mdash; setiap angka di dokumen ini membawa salah satu status tersebut.</p>
+
+<h2><span class="sec">2</span>Lokasi dan kewenangan</h2>
+<table class="kv">
+  <tr><th>Ruas jalan</th><td>{{road_name}}</td></tr>
+  <tr><th>ID segmen peta</th><td class="mono">{{segment_id}}</td></tr>
+  <tr><th>Koordinat (lintang, bujur)</th><td>{{sta_or_coordinates}}</td></tr>
+  <tr><th>Status jalan</th><td>{{road_status}}</td></tr>
+  <tr><th>Dasar penentuan status</th><td>{{status_basis}}</td></tr>
+  <tr><th>Tingkat keyakinan penentuan</th><td>{{routing_confidence}}</td></tr>
+  <tr><th>Instansi berwenang</th><td>{{authority_name}} ({{authority_level}})</td></tr>
+  <tr><th>Alamat instansi</th><td>{{authority_address}}</td></tr>
+  <tr><th>Kontak instansi</th><td>{{authority_contact}}</td></tr>
+</table>
+
+<h2><span class="sec">3</span>Kualitas bukti lapangan</h2>
+{{evidence_quality_block}}
+
+<h2><span class="sec">4</span>Kronologi tercatat</h2>
+<table class="data">
+  <thead><tr><th style="width:22%">Waktu</th><th>Peristiwa</th><th style="width:22%">Peran</th><th class="num" style="width:10%">Bukti</th></tr></thead>
+  <tbody>{{timeline}}</tbody>
+</table>
+
+<h2><span class="sec">5</span>Pengukuran lapangan</h2>
+<table class="data">
+  <thead><tr><th>Besaran</th><th class="num">Nilai</th><th class="num">Ketidakpastian</th><th>Metode</th><th>Status</th></tr></thead>
+  <tbody>{{measurement_table}}</tbody>
+</table>
+
+<h2><span class="sec">6</span>Estimasi biaya wajar</h2>
+<table class="data">
+  <thead><tr><th>Pos pekerjaan</th><th class="num">Volume</th><th>Satuan</th><th class="num">Harga satuan</th><th class="num">Rentang biaya</th><th>Status / sumber</th></tr></thead>
+  <tbody>{{cost_table}}</tbody>
+</table>
+<p><strong>Ringkasan:</strong> {{cost_summary}}</p>
+<p><strong>Nilai yang dilaporkan:</strong> {{reported_spend}}</p>
+<p><strong>Perbandingan:</strong> {{cost_diff_line}}</p>
+
+<h2><span class="sec">7</span>Pekerjaan dan masa pemeliharaan</h2>
+{{contract_stage_block}}
+
+<h2><span class="sec">8</span>Ketahanan dan pemantauan lanjutan</h2>
+{{durability_block}}
+
+<h2><span class="sec">9</span>Catatan indikasi</h2>
+<p class="muted">Catatan berikut melekat pada kasus atau paket pekerjaan, tidak pada orang, dan merupakan pertanyaan untuk klarifikasi.</p>
+<ul>{{indication_list}}</ul>
+
+<h2><span class="sec">10</span>Rekomendasi verifikasi</h2>
+<ol>{{recommendation_list}}</ol>
+
+<h2><span class="sec">11</span>Tanggapan pihak terkait</h2>
+<ul>{{response_list}}</ul>
+
+<h2><span class="sec">12</span>Integritas data</h2>
+<h3>Sidik jari bukti foto (SHA-256)</h3>
+<table class="data">
+  <thead><tr><th style="width:24%">Bukti</th><th>Berkas publik</th><th>Berkas asli terenkripsi</th></tr></thead>
+  <tbody>{{evidence_hashes}}</tbody>
+</table>
+<h3>Catatan kejadian dan titik periksa</h3>
+<table class="kv">
+  <tr><th>Rentang catatan</th><td>{{snapshot_range}}</td></tr>
+  <tr><th>Akar Merkle (RFC 6962)</th><td class="mono">{{snapshot_root}}</td></tr>
+  <tr><th>Titik periksa</th><td>{{checkpoint_period}}</td></tr>
+  <tr><th>Kunci tanda tangan (Ed25519)</th><td class="mono">{{signing_key_line}}</td></tr>
+  <tr><th>Jangkar waktu publik</th><td>{{ots_status}}</td></tr>
+</table>
+
+<div class="verify">
+  <div class="qr">{{verify_qr}}</div>
+  <div>
+    <h3 style="margin-top:0">Cara memeriksa keaslian dokumen ini</h3>
+    <ol>
+      <li>Pindai kode QR atau buka <span class="mono">{{verify_url}}</span>.</li>
+      <li>Unggah berkas PDF ini pada halaman tersebut. Sidik jari SHA-256 berkas harus sama dengan yang tercatat saat terbit.</li>
+      <li>Halaman verifikasi menunjukkan bukti inklusi Merkle: catatan kasus ini termasuk dalam akar di atas.</li>
+      <li>Untuk pemeriksaan mandiri tanpa server kami, gunakan kunci publik di atas dan perintah
+        <span class="mono">npm run audit:verify</span> pada ekspor catatan kejadian.</li>
+    </ol>
+    <p class="muted">Pemeriksaan ini menunjukkan bahwa dokumen tidak berubah sejak terbit dan catatan yang dipakai sudah ada di log saat itu. Pemeriksaan ini tidak menilai benar-salahnya pengamatan di lapangan; instansi berwenang memverifikasi di lokasi.</p>
+  </div>
+</div>
+
+<div class="legal">
+  <p><strong>Penggunaan AI.</strong> {{ai_assist_line}}</p>
+  <p><strong>Batasan.</strong> Dokumen ini bukan merupakan kesimpulan audit, penilaian kerugian negara, atau penetapan tanggung jawab pihak mana pun.
+    Estimasi biaya bersifat indikatif dan disusun dari data yang statusnya tercantum di setiap baris. Selisih terhadap nilai yang dilaporkan
+    adalah bahan klarifikasi, bukan temuan audit dan bukan penilaian kerugian negara.</p>
+  <p><strong>Operator.</strong> {{operator_entity}} &middot; {{operator_address}} &middot; {{operator_website}}</p>
+</div>
+
+<footer>
+  <span>{{doc_id}} &middot; versi {{doc_version}}</span>
+  <span>Laporan independen &middot; bukan naskah dinas</span>
+</footer>
+
+</body>
+</html>

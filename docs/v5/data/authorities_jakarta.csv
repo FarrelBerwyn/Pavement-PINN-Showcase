@@ -1,0 +1,8 @@
+id,name,type,level,parent_id,status,address,phone,email,complaint_channel,source,notes
+pemprov-dki,Pemerintah Provinsi DKI Jakarta,PEMDA,PROVINSI,,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi; laporan menampilkan "belum terverifikasi"
+dbm-dki,Dinas Bina Marga Provinsi DKI Jakarta,DINAS,PROVINSI,pemprov-dki,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi
+sudin-bm-jakpus,Suku Dinas Bina Marga Kota Administrasi Jakarta Pusat,SUDIN,KOTA,dbm-dki,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi
+sudin-bm-jakut,Suku Dinas Bina Marga Kota Administrasi Jakarta Utara,SUDIN,KOTA,dbm-dki,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi
+sudin-bm-jakbar,Suku Dinas Bina Marga Kota Administrasi Jakarta Barat,SUDIN,KOTA,dbm-dki,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi
+sudin-bm-jaksel,Suku Dinas Bina Marga Kota Administrasi Jakarta Selatan,SUDIN,KOTA,dbm-dki,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi
+sudin-bm-jaktim,Suku Dinas Bina Marga Kota Administrasi Jakarta Timur,SUDIN,KOTA,dbm-dki,TODO_VERIFY,,,,,Nama lembaga umum,Alamat dan kontak belum diverifikasi

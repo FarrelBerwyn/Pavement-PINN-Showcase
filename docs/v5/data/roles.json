@@ -1,0 +1,330 @@
+{
+  "_provenance": "Reconstructed from src/domain/v5/stateMachine.ts (V5_TRANSITIONS) and src/domain/v5/model.ts by scripts/reference-data/generate-roles.ts. The code is the source of truth; this file mirrors it for reviewers and tests.",
+  "legend": {
+    "Y": "may act",
+    "-": "may not act",
+    "C4": "acts only through a separate APPROVER assignment, logged as an overlap"
+  },
+  "roles": [
+    {
+      "key": "CITIZEN",
+      "label_id": "Warga"
+    },
+    {
+      "key": "FIELD_INSPECTOR",
+      "label_id": "Petugas Inspeksi"
+    },
+    {
+      "key": "COORDINATOR",
+      "label_id": "Koordinator Pemeliharaan"
+    },
+    {
+      "key": "APPROVER",
+      "label_id": "Pejabat Penyetuju"
+    },
+    {
+      "key": "REPAIR_CREW",
+      "label_id": "Pelaksana Perbaikan"
+    },
+    {
+      "key": "SUPERVISOR",
+      "label_id": "Pengawas Pekerjaan"
+    },
+    {
+      "key": "AUDITOR",
+      "label_id": "Auditor"
+    },
+    {
+      "key": "AGENCY_HEAD",
+      "label_id": "Pimpinan Instansi"
+    },
+    {
+      "key": "ADMIN",
+      "label_id": "Admin Wilayah"
+    }
+  ],
+  "permissions": {
+    "case.accept": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.close_invalid": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.merge": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.transfer": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.transfer_confirm": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "Y"
+    },
+    "case.refer_external": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "inspection.assign": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "inspection.submit": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "Y",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "inspection.verify": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "inspection.request_reinspection": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "plan.propose": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "Y",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "plan.return": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "Y",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "plan.approve": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "-",
+      "APPROVER": "Y",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "C4",
+      "ADMIN": "-"
+    },
+    "work_order.issue": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "work.start": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "Y",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "work.submit_evidence": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "Y",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "work.verify": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "Y",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "work.reject": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "Y",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "work.accept": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "Y",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.set_pending": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "Y",
+      "ADMIN": "-"
+    },
+    "case.mark_hazard": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "Y",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "Y",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "followup.citizen_confirm": {
+      "CITIZEN": "Y",
+      "FIELD_INSPECTOR": "Y",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "Y",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "followup.record": {
+      "CITIZEN": "Y",
+      "FIELD_INSPECTOR": "Y",
+      "COORDINATOR": "-",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "Y",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.reopen": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    },
+    "case.close_monitoring": {
+      "CITIZEN": "-",
+      "FIELD_INSPECTOR": "-",
+      "COORDINATOR": "Y",
+      "APPROVER": "-",
+      "REPAIR_CREW": "-",
+      "SUPERVISOR": "-",
+      "AUDITOR": "-",
+      "AGENCY_HEAD": "-",
+      "ADMIN": "-"
+    }
+  },
+  "legacy_role_aliases": {
+    "PUBLIC_REPORTER": "CITIZEN",
+    "PUBLIC_VIEWER": null,
+    "FIELD_ENGINEER": "FIELD_INSPECTOR",
+    "OPERATIONS_MANAGER": "COORDINATOR",
+    "POLICY_MAKER": "AGENCY_HEAD"
+  }
+}

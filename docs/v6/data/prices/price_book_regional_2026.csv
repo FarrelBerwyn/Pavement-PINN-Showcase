@@ -1,0 +1,4 @@
+region_code,region_name,item_group,item_name_as_written,item_name_en,unit_as_written,price_idr,unit_normalized,price_idr_normalized,valid_year,source_doc,source_url,source_page,status,notes
+3215,Kabupaten Karawang,asphalt,Aspal Material Aspal Beton (Ac - Wc),Asphalt concrete wearing course material,Ton,1273100,ton,1273100,2026,Perbup Karawang 28/2025,,6,OFFICIAL,Direkonstruksi dari suite uji proyek; baris AC-WC kedua (Rp2.741.700) belum direkonstruksi karena nama baris aslinya tidak tercatat
+3215,Kabupaten Karawang,concrete_readymix,"Beton Ready Mix, K.350",Ready-mix concrete K-350,M3,1014300,m3,1014300,2026,Perbup Karawang 28/2025,,,OFFICIAL,Direkonstruksi dari suite uji proyek
+3603,Kabupaten Tangerang,cement,Semen Portland 50 kg,Portland cement 50 kg bag,Zak,73300,zak,73300,2026,Perbup Kab. Tangerang 32/2025 (diubah Perbup 68/2025),,,TODO_VERIFY,Perlu dicek ulang terhadap perubahan Perbup 68/2025

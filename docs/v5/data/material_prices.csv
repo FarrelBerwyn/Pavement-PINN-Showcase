@@ -1,0 +1,8 @@
+price_id,item,unit,price_idr,region_or_supply_point,valid_period,status,source,notes
+UP-ACWC-JKT-2025-LOW,Laston AC-WC (harga satuan terpasang),ton,1248991.42,DKI Jakarta,2025,ASSUMED,"Suryaman & Wacono, PNJ 2025, Jakarta parking-lot paving (UP-ACWC-JKT-2025)",Low end of the study range; reconstructed from src/domain/v5/costEngine.ts
+UP-ACWC-JKT-2025-MID,Laston AC-WC (harga satuan terpasang),ton,1254346.42,DKI Jakarta,2025,ASSUMED,"Suryaman & Wacono, PNJ 2025, Jakarta parking-lot paving (UP-ACWC-JKT-2025)",Middle of the study range
+UP-ACWC-JKT-2025-HIGH,Laston AC-WC (harga satuan terpasang),ton,1381217,DKI Jakarta,2025,ASSUMED,"Suryaman & Wacono, PNJ 2025, Jakarta parking-lot paving (UP-ACWC-JKT-2025)",High end of the study range
+GALIAN-PNJ-2025,Galian (proksi pembongkaran),m3,169737.46,DKI Jakarta,2025,ASSUMED,"PNJ 2025 ""Galian""",Generic excavation used as a cut-out proxy; not saw-cutting
+ASP-RU4-2026-03,Aspal curah (harga jual),kg,9400,Pertamina RU IV Cilacap,2026-03,ASSUMED,Pertamina RU IV Cilacap via TIMES Indonesia,Jakarta supply point TODO_VERIFY
+ASP-RU4-2026-04,Aspal curah (harga jual),kg,11565,Pertamina RU IV Cilacap,2026-04,ASSUMED,Pertamina RU IV Cilacap via TIMES Indonesia,Jakarta supply point TODO_VERIFY
+CPHMA-TODO,Cold mix / CPHMA,ton,,DKI Jakarta,2026,TODO_VERIFY,SE 30/SE/Dk/2025 Lampiran V; HSPK daerah,No sourced price loaded; the engine shows no range

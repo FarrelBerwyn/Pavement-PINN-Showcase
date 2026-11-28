@@ -1,0 +1,5 @@
+{
+  "pack": "reconstructed-partial",
+  "version": "2026-11-29-r1",
+  "note": "The original docs/v5 and docs/v6 data pack was not published with the showcase repository. These tables were rebuilt only from values the code and test suite already record, plus publicly published UMP 2026 figures. Nothing was estimated. Drop the original pack in place (and set pack to original-full) to restore every row."
+}

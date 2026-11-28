@@ -1,0 +1,569 @@
+{
+  "_comment": "Dataset reference images for map pins. Reference photos illustrate a damage type; they are not photos of the pinned location and never replace a citizen photo or repair evidence.",
+  "datasets": [
+    {
+      "name": "RDD2022",
+      "title": "RDD2022 - The multi-national Road Damage Dataset released through CRDDC 2022",
+      "source": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "repository": "https://github.com/sekilab/RoadDamageDetector",
+      "license": "CC BY-SA 4.0 (images, per the RoadDamageDetector README; the figshare record states CC BY 4.0 — the stricter terms are applied)",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Arya, D., Maeda, H., Ghosh, S. K., Toshniwal, D., & Sekimoto, Y. (2024). RDD2022: A multi-national image dataset for automatic road damage detection. Geoscience Data Journal, 11(4), 846-862. Images cropped and resized by PAVEMENT-PINN.",
+      "labels": {
+        "D00": "Longitudinal crack",
+        "D10": "Transverse crack",
+        "D20": "Alligator crack",
+        "D40": "Pothole"
+      },
+      "access": "Read by HTTP range requests from the official figshare archive (RDD2022/Czech.zip); the country-specific S3 links in the README returned AccessDenied on 2026-10-18."
+    }
+  ],
+  "coverage": {
+    "POTHOLE": "D40",
+    "ALLIGATOR_CRACK": "D20",
+    "LONGITUDINAL_CRACK": "D00",
+    "TRANSVERSE_CRACK": "D10",
+    "RUTTING": null,
+    "CORRUGATION": null,
+    "SUBSIDENCE": null,
+    "RAVELING": null
+  },
+  "noCoverageImage": "dataset-reference/no-coverage.svg",
+  "assets": [
+    {
+      "assetId": "RDD2022-CZ-000108-D40",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000108.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000108.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D40/Czech_000108.jpg",
+      "damageType": "POTHOLE",
+      "originalLabel": "D40 (Pothole)",
+      "annotationBox": {
+        "xmin": 343,
+        "ymin": 424,
+        "xmax": 394,
+        "ymax": 467,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 278,
+        "y": 355,
+        "size": 180,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 16436,
+      "mimeType": "image/jpeg",
+      "sha256": "4f1caf0d2cb58e4f2793f5db37dbdc7d1f803060de827ae84bc2efd1ddf874f5",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000293-D40",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000293.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000293.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D40/Czech_000293.jpg",
+      "damageType": "POTHOLE",
+      "originalLabel": "D40 (Pothole)",
+      "annotationBox": {
+        "xmin": 232,
+        "ymin": 460,
+        "xmax": 329,
+        "ymax": 495,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 190,
+        "y": 387,
+        "size": 180,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 17315,
+      "mimeType": "image/jpeg",
+      "sha256": "7fe982861b0b007a32c2f644344ac586eee48668bdb23ce5ad3c5ef93a1de10f",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000768-D40",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000768.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000768.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D40/Czech_000768.jpg",
+      "damageType": "POTHOLE",
+      "originalLabel": "D40 (Pothole)",
+      "annotationBox": {
+        "xmin": 369,
+        "ymin": 438,
+        "xmax": 429,
+        "ymax": 476,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 309,
+        "y": 367,
+        "size": 180,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 16470,
+      "mimeType": "image/jpeg",
+      "sha256": "ded61b4886f421b7a5608ba10bafb1ac6c147433be9ca81edb6415f4af95f648",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000791-D40",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000791.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000791.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D40/Czech_000791.jpg",
+      "damageType": "POTHOLE",
+      "originalLabel": "D40 (Pothole)",
+      "annotationBox": {
+        "xmin": 30,
+        "ymin": 461,
+        "xmax": 103,
+        "ymax": 490,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 0,
+        "y": 385,
+        "size": 180,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 12155,
+      "mimeType": "image/jpeg",
+      "sha256": "4c58c035c069afdd2b2dd59856169498f5d22180813739b66d0b1fefb3fc5ec3",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000937-D40",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000937.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000937.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D40/Czech_000937.jpg",
+      "damageType": "POTHOLE",
+      "originalLabel": "D40 (Pothole)",
+      "annotationBox": {
+        "xmin": 463,
+        "ymin": 474,
+        "xmax": 571,
+        "ymax": 525,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 420,
+        "y": 409,
+        "size": 180,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 18420,
+      "mimeType": "image/jpeg",
+      "sha256": "b47089e46b7808005aaa76f473e3a050075a5006d5244bb958bcc49fde9b0fd4",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-001053-D40",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_001053.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_001053.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D40/Czech_001053.jpg",
+      "damageType": "POTHOLE",
+      "originalLabel": "D40 (Pothole)",
+      "annotationBox": {
+        "xmin": 489,
+        "ymin": 487,
+        "xmax": 577,
+        "ymax": 535,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 420,
+        "y": 420,
+        "size": 180,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 21064,
+      "mimeType": "image/jpeg",
+      "sha256": "39e109a3d5407d0e3507c5793f3096a4c04ba84e603f7c26b91e15e37f45a7e4",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000803-D20",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000803.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000803.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D20/Czech_000803.jpg",
+      "damageType": "ALLIGATOR_CRACK",
+      "originalLabel": "D20 (Alligator crack)",
+      "annotationBox": {
+        "xmin": 229,
+        "ymin": 433,
+        "xmax": 438,
+        "ymax": 528,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 198,
+        "y": 329,
+        "size": 271,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 22862,
+      "mimeType": "image/jpeg",
+      "sha256": "ae4c39e2dd6ba481fa0018d8f806369fc6ad14fd8054d9bf417dab28f7410e08",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000876-D20",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000876.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000876.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D20/Czech_000876.jpg",
+      "damageType": "ALLIGATOR_CRACK",
+      "originalLabel": "D20 (Alligator crack)",
+      "annotationBox": {
+        "xmin": 17,
+        "ymin": 446,
+        "xmax": 321,
+        "ymax": 515,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 0,
+        "y": 205,
+        "size": 395,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 37432,
+      "mimeType": "image/jpeg",
+      "sha256": "bd82b2dfa7d800e29d681dcc7538819b76c5f679c24f217668a8ef66c8539bed",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000890-D20",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000890.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000890.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D20/Czech_000890.jpg",
+      "damageType": "ALLIGATOR_CRACK",
+      "originalLabel": "D20 (Alligator crack)",
+      "annotationBox": {
+        "xmin": 1,
+        "ymin": 390,
+        "xmax": 215,
+        "ymax": 515,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 0,
+        "y": 313,
+        "size": 278,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 27903,
+      "mimeType": "image/jpeg",
+      "sha256": "30c89574aa41fb7782fd1fc6c740f4409667ec2a856d9893e7177bd5f64acb16",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000054-D00",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000054.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000054.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D00/Czech_000054.jpg",
+      "damageType": "LONGITUDINAL_CRACK",
+      "originalLabel": "D00 (Longitudinal crack)",
+      "annotationBox": {
+        "xmin": 29,
+        "ymin": 370,
+        "xmax": 235,
+        "ymax": 517,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 32,
+        "y": 343,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 18615,
+      "mimeType": "image/jpeg",
+      "sha256": "a7d7055ff3e8950f674fde16bf59ea794ac4a1e180d3130c4b9c7cfced0b3707",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000365-D00",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000365.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000365.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D00/Czech_000365.jpg",
+      "damageType": "LONGITUDINAL_CRACK",
+      "originalLabel": "D00 (Longitudinal crack)",
+      "annotationBox": {
+        "xmin": 6,
+        "ymin": 391,
+        "xmax": 222,
+        "ymax": 516,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 14,
+        "y": 353,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 22061,
+      "mimeType": "image/jpeg",
+      "sha256": "fc47fce0e4dd08f6225cbd4ce6caa2945d1a0afc81a1434f4c6db87d1a5b5fea",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000569-D00",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000569.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000569.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D00/Czech_000569.jpg",
+      "damageType": "LONGITUDINAL_CRACK",
+      "originalLabel": "D00 (Longitudinal crack)",
+      "annotationBox": {
+        "xmin": 34,
+        "ymin": 418,
+        "xmax": 178,
+        "ymax": 510,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 6,
+        "y": 364,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 20846,
+      "mimeType": "image/jpeg",
+      "sha256": "a7c3a880f0990e4b772e28834b0eb94e4726273a459049c8f0f8223843aa1717",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000832-D00",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000832.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000832.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D00/Czech_000832.jpg",
+      "damageType": "LONGITUDINAL_CRACK",
+      "originalLabel": "D00 (Longitudinal crack)",
+      "annotationBox": {
+        "xmin": 314,
+        "ymin": 380,
+        "xmax": 418,
+        "ymax": 531,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 266,
+        "y": 355,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 23192,
+      "mimeType": "image/jpeg",
+      "sha256": "c16db1c3af5e136dbb3c55ec213a4600938552f837e794270786479f86261208",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000217-D10",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000217.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000217.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D10/Czech_000217.jpg",
+      "damageType": "TRANSVERSE_CRACK",
+      "originalLabel": "D10 (Transverse crack)",
+      "annotationBox": {
+        "xmin": 43,
+        "ymin": 462,
+        "xmax": 295,
+        "ymax": 496,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 69,
+        "y": 379,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 15928,
+      "mimeType": "image/jpeg",
+      "sha256": "f2b45d4ed680e22eccdba8bc295f809e1604332be4770b40b40be494f6c67b4c",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000236-D10",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000236.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000236.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D10/Czech_000236.jpg",
+      "damageType": "TRANSVERSE_CRACK",
+      "originalLabel": "D10 (Transverse crack)",
+      "annotationBox": {
+        "xmin": 66,
+        "ymin": 462,
+        "xmax": 441,
+        "ymax": 530,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 153,
+        "y": 396,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 20742,
+      "mimeType": "image/jpeg",
+      "sha256": "1d9a5d9aecabbb960c36a4c0f72c81e97419fff5b249e4558d9d8b94e12e1733",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    },
+    {
+      "assetId": "RDD2022-CZ-000456-D10",
+      "datasetName": "RDD2022",
+      "datasetVersion": "CRDDC2022 release (figshare v1)",
+      "sourceImageId": "Czech/train/images/Czech_000456.jpg",
+      "sourceAnnotation": "Czech/train/annotations/xmls/Czech_000456.xml",
+      "sourceUrl": "https://doi.org/10.6084/m9.figshare.21431547.v1",
+      "storagePath": "dataset-reference/rdd2022/D10/Czech_000456.jpg",
+      "damageType": "TRANSVERSE_CRACK",
+      "originalLabel": "D10 (Transverse crack)",
+      "annotationBox": {
+        "xmin": 332,
+        "ymin": 398,
+        "xmax": 431,
+        "ymax": 504,
+        "imageWidth": 600,
+        "imageHeight": 600
+      },
+      "crop": {
+        "x": 281,
+        "y": 351,
+        "size": 200,
+        "outputSize": 360
+      },
+      "imageWidth": 360,
+      "imageHeight": 360,
+      "fileSizeBytes": 12512,
+      "mimeType": "image/jpeg",
+      "sha256": "db7f90f0675939c81bba41826e814ca70a17a3015fb7809c9abadd2feaaf297e",
+      "verified": true,
+      "verifiedBy": "visual review of the cropped annotation area, 2026-10-18",
+      "createdAt": "2026-10-18"
+    }
+  ],
+  "substituteForUncovered": {
+    "labels": [
+      "D00",
+      "D10"
+    ],
+    "note": "Damage types without an RDD2022 label (rutting, corrugation, subsidence, raveling) show a crack photo on owner request (2026-10-18). The caption states the dataset label and that it is not the reported damage type."
+  }
+}

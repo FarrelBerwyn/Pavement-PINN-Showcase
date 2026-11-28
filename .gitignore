@@ -1,0 +1,52 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Local workflow store (development/demo persistence)
+.data/
+inference/.venv/
+test-results/
+playwright-report/
+
+# Large handoff documents (PDFs, DOCX, third-party papers – not for public repo)
+docs/handoff/
+
+# Local Claude/IDE configuration
+.claude/launch.json
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# CLIP scene model (downloaded by inference/scripts/fetch_clip.py, >90 MB)
+models/cv/clip/
+
+# SPEC M7: local SLM (OpenVINO IR, ~1 GB), fetched by inference/scripts/fetch_slm.py
+models/slm/
+eval/local_test/images/
+eval/local_test/labels/
+eval/local_test/scenes/
+
+# docker compose volumes (SPEC §6)
+/data/
+/backups/
+
+~$*
+.e2e-tmp/
+
+capture-kit/
+capture-kit.zip
+
+# Secrets (also generated under .data/, but never commit them from anywhere)
+.env
+signing-key.pem
+session-secret
+session-key
+log-pepper
+code-pepper

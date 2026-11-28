@@ -1,0 +1,74 @@
+# Improvement pass — November 2026
+
+Continues the showcase release; nothing was rewritten from scratch.
+
+## Baseline found
+
+* `npm run lint` failed: a test imported `native-poc/`, which is not in the repository.
+* The server **crashed on start**: `docs/v5/data`, `docs/v6/data/prices` and the report template
+  were not published. ~150 tests failed (every API, audit-chain, routing and price suite);
+  one suite hung until timeout.
+* One UI regression: the citizen success screen no longer showed the server's location-integrity
+  result after submitting.
+
+## Result
+
+* `npm run lint` clean · `npm test`: **0 failures** (≈700 tests; 8 skipped that need the original
+  price pack) · `npm run build` OK · production server boots · Python `pytest`: 81 passed.
+
+## Changes
+
+### Runs again
+* `server/runtime/referenceData.ts`: one fail-soft loader for every reference table; missing
+  files are reported at `GET /api/health/reference-data` and in the admin overview, never thrown.
+* Reconstructed partial data pack with provenance (`docs/REFERENCE_DATA.md`); `roles.json`
+  generated from the state machine.
+* Price book: a missing wage or rental row now yields "labour/equipment not included" instead of
+  a crash (`!` assertions removed); atomic price-book writes.
+* Native-lab test moved to `tests/optional/` with instructions.
+
+### Audit log ("blockchain" done in context)
+* RFC 6962 **consistency proofs** and verification (`merkle.ts`).
+* **Checkpoint history verification**: signed text, hash, signature, `prev` links, monotonic size,
+  root-in-log, and consistency between consecutive checkpoints (`store.verifyCheckpoints`).
+* Stricter event verification: chain id, format version, algorithm, unique event ids, key lookup
+  by `key_id` (new statuses `BAD_FORMAT`, `UNKNOWN_KEY`, `DUPLICATE_EVENT_ID`).
+* **Key management**: signing key from `AUDIT_SIGNING_KEY_FILE` / `_PEM` (outside the data dir),
+  configurable key id, retired-key keyring for rotation, public key fingerprints.
+* **Public transparency API**: signed tree head, inclusion and consistency proofs, checkpoints,
+  keys; rate-limited (`server/v5/transparency.ts`).
+* **Auditor export** + offline verifier CLI `npm run audit:verify` (exit code for CI/scripts).
+* **OpenTimestamps anchoring** of checkpoints into Bitcoin (opt-in `OTS_ENABLED`), standard `.ots`
+  proofs downloadable; status is reported honestly as PENDING until confirmed.
+* Performance: parsed-event cache and O(1) idempotency lookup (was a full re-read per append);
+  verification result reused only for byte-identical files.
+* `/v/<docId>` page now re-verifies the Merkle inclusion proof and the checkpoint signature **in
+  the browser** (WebCrypto), and shows the key fingerprint to compare with the PDF.
+
+### Audit report (PDF)
+* Rewritten template: numbered sections, summary grid, source-status legend, new
+  **evidence-quality** section (capture method, GPS accuracy, sample count, AI screening),
+  signing-key fingerprint, step-by-step verification box, page-break rules.
+
+### Fake GPS / location integrity (still shadow-only)
+* New explainable signals: `SAMPLE_JITTER_ABSENT`, `ACCURACY_IMPLAUSIBLY_PRECISE`,
+  `COORDINATE_PRECISION_LOW`, `SPEED_FIELD_INCONSISTENT`, `HISTORY_COORDINATE_REUSE`, each with
+  basis, limitation and low confidence; the overall cap is unchanged.
+* History now considers the reporter's last five reports (was one).
+* Reviewer panel: "Pola sinyal sintetis" indicator.
+* Citizen success screen shows the server's location-integrity summary again.
+
+### AI / computer vision
+* Area-cracking severity divided mask area by `w×w` instead of `w×h` (portrait phone photos were
+  over-graded, landscape under-graded) — fixed, with tests.
+* Class-aware NMS offset now scales with the image size (fixed 10 000 px could merge classes on
+  very large photos).
+* Live preview uses the same quality rules as the evidence path (no false "BLURRY" on sharp
+  high-resolution frames); messages use the configured acceptance threshold.
+* `inference/requirements.txt` was missing `opencv-python-headless` and `openvino`.
+* CI: new Python job running the inference test suite.
+
+## Still open (needs people, data or devices)
+* Original price/wage/equipment pack and verified office addresses.
+* Field calibration of the CV severity thresholds and the location-risk weights.
+* Native Android mock-location adapter and physical-device validation.
