@@ -182,6 +182,30 @@ test('offline verifier: an untouched export passes, a tampered export fails with
   const bad = run(tampered);
   assert.equal(bad.code, 1);
   assert.match(bad.out, /event log fails at seq 2/);
+  // The checkpoint (events 1-7) and the tree head sign the stored hashes; they must not show a green
+  // tick over content that no longer matches them.
+  assert.match(bad.out, /✘ #1 .*event seq 2 no longer matches its hash/);
+  assert.match(bad.out, /✘ tree head is signed over event hashes, but event seq 2/);
+  assert.doesNotMatch(bad.out, /✔ #1/);
+
+  // A change after the checkpoint leaves that checkpoint valid; only the tree head covers it.
+  const late = path.join(dir, 'tampered-late.json');
+  fs.writeFileSync(late, JSON.stringify({ ...bundle, eventsJsonl: bundle.eventsJsonl.replace('"n":8', '"n":5') }));
+  const lateOut = run(late, ['--expect-key', fp]);
+  assert.equal(lateOut.code, 1);
+  assert.match(lateOut.out, /event log fails at seq 8/);
+  assert.match(lateOut.out, /✔ #1 /, 'events 1-7 are untouched, so the checkpoint over them still holds');
+  assert.match(lateOut.out, /✘ tree head .*seq 8/);
+
+  // A line that is no longer JSON is reported, not a crash.
+  const broken = path.join(dir, 'broken.json');
+  const lines = bundle.eventsJsonl.split('\n');
+  lines[3] = lines[3].slice(0, 20);
+  fs.writeFileSync(broken, JSON.stringify({ ...bundle, eventsJsonl: lines.join('\n') }));
+  const brokenOut = run(broken, ['--expect-key', fp]);
+  assert.equal(brokenOut.code, 1);
+  assert.match(brokenOut.out, /event log fails at seq 4/);
+  assert.match(brokenOut.out, /FAILED/);
 
   const wrongKey = run(exportFile, ['--expect-key', createHash('sha256').update('someone else').digest('hex')]);
   assert.equal(wrongKey.code, 1);

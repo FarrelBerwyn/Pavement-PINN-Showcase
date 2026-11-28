@@ -61,7 +61,11 @@ console.log('Events');
 const report = verifyChainText(data.chainId, data.eventsJsonl, keys);
 if (report.ok) ok(`${report.checked} events, head ${report.headHash}`);
 else bad(`event log fails at seq ${report.firstFailure?.seq} (line ${report.firstFailure?.line}): ${report.firstFailure?.status}`);
-const hashes = data.eventsJsonl.split('\n').filter((l) => l.trim()).map((l) => (JSON.parse(l) as { event_hash: string }).event_hash);
+// Checkpoints and the tree head sign the stored event hashes. When an event's content no longer
+// matches its hash, say so on every signature that covers it instead of showing a green tick.
+const failedSeq = report.ok ? null : report.firstFailure?.seq ?? 1;
+// A line that is not JSON any more was already reported above; keep going so every section prints.
+const hashes = data.eventsJsonl.split('\n').filter((l) => l.trim()).map((l) => { try { return String((JSON.parse(l) as { event_hash: string }).event_hash); } catch { return ''; } });
 
 console.log('Checkpoints');
 let prev: ExportFile['checkpoints'][number] | null = null;
@@ -76,6 +80,7 @@ for (const [i, c] of data.checkpoints.entries()) {
   if (c.prev !== (prev?.checkpointHash ?? '0'.repeat(64))) bad(`${label}: previous-checkpoint link broken`);
   if (c.lastSeq > hashes.length || merkleRoot(hashes.slice(0, c.lastSeq)) !== c.root) bad(`${label}: root is not the root of the exported log prefix`);
   else if (prev && prev.lastSeq < c.lastSeq && !verifyConsistency(prev.lastSeq, c.lastSeq, prev.root, c.root, consistencyProof(hashes.slice(0, c.lastSeq), prev.lastSeq))) bad(`${label}: not a consistent extension of the previous checkpoint`);
+  else if (failedSeq !== null && failedSeq <= c.lastSeq) bad(`${label}: signed over event hashes, but event seq ${failedSeq} no longer matches its hash, so this checkpoint does not cover the exported content`);
   if (problems.length === problemsBefore) ok(label);
   prev = c;
 }
@@ -87,6 +92,7 @@ const thKey = keys.get(th.keyId);
 const thText = treeHeadText(th);
 if (thText !== th.signedText || !thKey || !verify(null, Buffer.from(th.signedText, 'utf8'), thKey, Buffer.from(th.sig, 'base64'))) bad('tree head signature invalid');
 else if (th.size !== hashes.length || merkleRoot(hashes) !== th.root) bad('tree head does not match the exported log');
+else if (failedSeq !== null) bad(`tree head is signed over event hashes, but event seq ${failedSeq} no longer matches its hash`);
 else ok(`size ${th.size}, root ${th.root}`);
 
 console.log(problems.length ? `\nFAILED: ${problems.length} problem(s).` : '\nOK: the export is internally consistent and signed.');
