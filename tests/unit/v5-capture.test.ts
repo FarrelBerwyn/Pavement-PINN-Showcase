@@ -22,6 +22,9 @@ import { callInferenceBytes } from '../../server/services/inferenceClient';
 
 // Nothing listens here: these tests cover the path with the AI service down.
 process.env.INFERENCE_URL = 'http://127.0.0.1:9';
+// This file walks many separate citizens from one test IP within a minute; the per-IP device-session
+// limit (10/min in production) is raised for this harness only through its documented env override.
+process.env['V5_SESSION-ISSUE_LIMIT'] = '100';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'v5-cap-'));
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
@@ -590,6 +593,42 @@ test('stale location metadata produces a warning and human evidence path without
   assert.equal(JSON.stringify(track.body).includes('LOCATION_TIME_SUSPICIOUS'), false);
   assert.equal('fraudReview' in track.body.data, false);
   assert.equal('riskAssessments' in track.body.data, false);
+});
+
+test('a real phone fix with fractional accuracy and sensor values is accepted and logged as integers', async () => {
+  // Browsers report pos.coords.accuracy as e.g. 14.736; every audit payload number must still be an integer.
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const evidenceId = await shot(device, 'real-phone-fix', 'OVERVIEW');
+  const t = Date.now();
+  const gpsSamples = [
+    { sequence: 1, lat: -6.20061, lon: 106.85742, accuracyM: 16.4, t: t - 3_000, speedMps: 0.42, altitudeM: 12.3, headingDeg: 181.5 },
+    { sequence: 2, lat: -6.20062, lon: 106.85741, accuracyM: 14.736, t: t - 1_000, speedMps: null, altitudeM: null, headingDeg: null }
+  ];
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -6.20062, lon: 106.85741, accuracyM: 14.736, locationSource: 'device_gps', locationCapturedAt: new Date(t - 1_000).toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() }, captureSessionId: '11111111-2222-4333-8444-555555555555', gpsSamples, sizeBand: 'M', classGuess: null } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.equal(sent.body.data.state, 'TRIAGE');
+  const events = apiStore.eventsFor(sent.body.data.caseId, 'prod');
+  for (const type of ['case.risk_assessed', 'location.claim_recorded', 'location.shadow_assessed', 'case.idempotency_response_saved']) assert.ok(events.some((e) => e.type === type), `${type} recorded`);
+  const risk = events.find((e) => e.type === 'case.risk_assessed')!;
+  assert.equal((risk.payload.locationIntegrity as { accuracyM: number }).accuracyM, 15, 'rounded to whole metres in the log');
+  assert.equal(apiStore.get(sent.body.data.caseId)!.locationSamples?.samples[0].speedMps, 0.42, 'the case keeps the measured value');
+  assert.equal((await call('/api/v5/public/chain/prod/verify')).body.data.ok, true);
+});
+
+test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const evidenceId = await shot(device, 'forced-failure', 'OVERVIEW');
+  const original = apiStore.record.bind(apiStore);
+  apiStore.record = (() => { throw new Error('simulated store failure'); }) as typeof apiStore.record;
+  try {
+    const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -6.3, lon: 106.9, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+    assert.equal(sent.status, 500);
+    assert.equal(sent.body.error.code, 'INTERNAL');
+    assert.doesNotMatch(JSON.stringify(sent.body), /simulated store failure/, 'no internal detail to the client');
+  } finally {
+    apiStore.record = original;
+  }
+  assert.equal((await call('/api/v5/config')).status, 200, 'the server still answers');
 });
 
 test('a reviewer can act on the location check of a report whose citizen never opened the check dialog', async () => {

@@ -45,6 +45,7 @@ import { parseFingerprintHmacKeyring } from './fingerprintReferences';
 import { deleteCaseWithPrivacyCleanup, recoverPendingCaseDeletions, type CaseDeletionHook } from './caseDeletion';
 import { photoGpsPosition } from '../services/photoValidation';
 import { reviewActionAllowed, type ReviewAction } from './reviewPolicy';
+import { asyncRoute } from '../http/asyncRoute';
 
 const SESSION_HOURS = 8;
 
@@ -318,7 +319,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   };
 
   // Physical case deletion preserves a minimal signed audit tombstone and resumes cleanup after crashes.
-  router.delete('/api/v5/cases/:id', writeLimit, async (req, res) => {
+  router.delete('/api/v5/cases/:id', writeLimit, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Choose a staff session first.');
     if (actor.kind !== 'PERSON' || !can(actor, ['ADMIN'])) return sendFail(res, 403, 'FORBIDDEN', 'Only an Operations Manager may delete a case.');
@@ -335,7 +336,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
       // The durable deletion intent is retained; the same DELETE may be retried safely.
       return sendFail(res, 503, 'DELETION_PENDING', 'Deletion is recorded and cleanup will resume safely. Retry this request if needed.');
     }
-  });
+  }));
 
   /** Applies one command, chains it and answers. */
   const respondOutcome = (res: Response, outcome: ReturnType<V5Store['apply']>) => {
@@ -382,7 +383,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.json({ success: true, data: capture.issueNonce(actor.accountId, action, digest) });
   });
 
-  router.post('/api/v5/evidence', evidenceLimit, async (req, res) => {
+  router.post('/api/v5/evidence', evidenceLimit, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Start a session first.');
     if (actor.role === 'AUDITOR' || actor.role === 'ADMIN' || actor.role === 'AGENCY_HEAD' || actor.role === 'APPROVER') return sendFail(res, 403, 'FORBIDDEN', 'Your role does not capture evidence.');
@@ -395,7 +396,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (isCaptureFailure(result)) return sendFail(res, httpStatus(result.code) === 400 && result.code !== 'VALIDATION' ? 422 : httpStatus(result.code), result.code, result.message);
     const { ownerId: _owner, sha256OriginalEnc: _enc, clipEmbedding: _clip, ...view } = result;
     res.json({ success: true, data: { ...view, imageUrl: `/api/v5/evidence/${result.id}/image` } });
-  });
+  }));
 
   // Public derivative only: blurred, EXIF-free. The original is never served.
   router.get('/api/v5/evidence/:id/image', (req, res) => {
@@ -473,7 +474,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   });
 
   // ---- Report (citizen and staff) -----------------------------------------------------------
-  router.post('/api/v5/cases', caseSubmissionLimit, caseIdempotency, async (req, res) => {
+  router.post('/api/v5/cases', caseSubmissionLimit, caseIdempotency, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Start a session first.');
     if (!['CITIZEN', 'FIELD_INSPECTOR', 'COORDINATOR'].includes(actor.role)) return sendFail(res, 403, 'FORBIDDEN', 'Your role cannot send a report.');
@@ -618,7 +619,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const responseBody = { success: true, data: { handledBy: card, caseId: shadowed.id, publicCode: shadowed.publicCode, state: shadowed.state, routing: decision, screening, duplicates, reviewStatus: initialStatus === 'AWAITING_EVIDENCE' ? 'AWAITING_EVIDENCE' : initialStatus === 'NORMAL' ? null : 'UNDER_REVIEW', locationWarningLevel: locationIntegrity.warningLevel, locationIntegrity: citizenLocationIntegrity(locationIntegrity, initialAssessment), eventHash: done.event.event_hash } };
     store.record(shadowed, { idempotencyResponse: responseBody }, 'case.idempotency_response_saved', { correlation_id: shadowed.submissionCorrelationId }, SYSTEM_ACTOR, now);
     res.json(responseBody);
-  });
+  }));
 
   router.get('/api/v5/cases', (req, res) => {
     const actor = actorOf(req);
@@ -830,7 +831,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.json({ success: true, data: { id: updated.id, publicCode: updated.publicCode, fraudReview: nextReview } });
   });
 
-  router.post('/api/v5/public/track/:code/additional-evidence', writeLimit, async (req, res) => {
+  router.post('/api/v5/public/track/:code/additional-evidence', writeLimit, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor || actor.kind !== 'DEVICE') return sendFail(res, 401, 'UNAUTHENTICATED', 'Start a citizen session first.');
     const c = store.byPublicCode(req.params.code);
@@ -860,7 +861,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const nextReview = { ...previous, level: risk.level, score: risk.score, signals: risk.signals, action: risk.action, explanation: assessment.explanation, status: nextStatus, requestedEvidenceReason: null, history: [...previous.history, { at: now, actor: actor.accountId, action: 'EVIDENCE_SUBMITTED_AND_REASSESSED', reasonCode: 'ADDITIONAL_EVIDENCE', reason: 'New evidence validated and risk reassessed.', previousStatus: previous.status, newStatus: nextStatus, assessmentVersion: assessment.version, assessmentId: assessment.assessmentId }] };
     const updated = store.record(c, { evidence: updatedEvidence, locationIntegrity, fraudReview: nextReview, riskAssessments: [...(c.riskAssessments ?? []), assessment], underTechnicalReview: true }, 'case.risk_reassessed', { assessment, location_integrity: locationIntegrity, evidence_ids: claimed.refs.map((e) => e.id), previous_review_status: previous.status, new_review_status: nextStatus }, actor, now, claimed.refs.map((e) => e.sha256));
     res.json({ success: true, data: { publicCode: updated.publicCode, status: updated.state, reviewStatus: nextReview.status, evidenceCount: updated.evidence.length } });
-  });
+  }));
 
   router.get('/api/v5/me/cases', (req, res) => {
     const actor = actorOf(req);
@@ -877,7 +878,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   });
 
   // ---- Measure: PINN and cost ---------------------------------------------------------------
-  router.post('/api/v5/cases/:id/pinn', writeLimit, async (req, res) => {
+  router.post('/api/v5/cases/:id/pinn', writeLimit, asyncRoute(async (req, res) => {
     const found = staffCase(req, res, PINN_ROLES);
     if (!found) return;
     const { c, actor } = found;
@@ -901,7 +902,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const payload = { pinn_run_id: run.id, status: run.status, esal_year: Math.round(esalYear), road_class: roadClass, life_days_p10: run.lifeMonths ? Math.round(run.lifeMonths.p10 * 30.44) : null, life_days_p50: run.lifeMonths ? Math.round(run.lifeMonths.p50 * 30.44) : null, life_days_p90: run.lifeMonths ? Math.round(run.lifeMonths.p90 * 30.44) : null };
     const next = store.record(c, { pinnRun: run }, 'pinn.run', payload, actor, now);
     res.json({ success: true, data: { run, case: next } });
-  });
+  }));
 
   router.post('/api/v5/cases/:id/cost', writeLimit, (req, res) => {
     const found = staffCase(req, res, COST_ROLES);
@@ -959,7 +960,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   });
 
   // ---- Transitions --------------------------------------------------------------------------
-  router.post('/api/v5/cases/:id/transitions', writeLimit, async (req, res) => {
+  router.post('/api/v5/cases/:id/transitions', writeLimit, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Choose a role first.');
     const c = store.get(req.params.id);
@@ -1071,7 +1072,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (action === 'RECORD_FOLLOW_UP') next = afterFollowUp(next, rest, now);
     const badge = guest ? { code: guest.code, url: `${req.get('x-forwarded-proto') ?? req.protocol}://${req.get('host')}/login/#kode=${guest.code}` } : null;
     res.json({ success: true, data: { case: next, event: { seq: outcome.event.seq, event_hash: outcome.event.event_hash, type: outcome.event.type }, ...(badge ? { guestBadge: { ...badge, qr: await qrFor(badge.url) } } : {}) } });
-  });
+  }));
 
   /** SOD-10 and failures found on follow-up reopen the case through the same state machine. */
   const afterFollowUp = (c: V5Case, cmd: Record<string, unknown>, now: string): V5Case => {
@@ -1192,7 +1193,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   });
 
   // ---- Documents ----------------------------------------------------------------------------
-  router.post('/api/v5/documents/audit-report', writeLimit, async (req, res) => {
+  router.post('/api/v5/documents/audit-report', writeLimit, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Choose a role first.');
     if (!can(actor, DOCUMENT_ROLES)) return sendFail(res, 403, 'FORBIDDEN', 'Your role cannot issue this report.');
@@ -1205,7 +1206,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     } catch (e) {
       sendFail(res, 503, 'DOCUMENT_FAILED', `The report could not be printed: ${(e as Error).message}`);
     }
-  });
+  }));
 
   const originOf = (req: Request) => process.env.PUBLIC_URL || `${req.get('x-forwarded-proto') ?? req.protocol}://${req.get('x-forwarded-host') ?? req.get('host')}`;
 

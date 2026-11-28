@@ -65,7 +65,8 @@ export function normalizePwaLocationIntegrity(input: PwaLocationIntegrityInput):
       'Koordinat, akurasi, dan waktu sisi klien dapat dimanipulasi.',
       'Signal ini tidak membuktikan lokasi fisik atau keaslian GPS.'
     ],
-    accuracyM: input.accuracyM,
+    // Browsers report accuracy with decimals; the audit log takes integers only (whole metres).
+    accuracyM: Math.round(input.accuracyM),
     locationAgeMs,
     platformMockSignal: 'UNAVAILABLE',
     warningLevel,

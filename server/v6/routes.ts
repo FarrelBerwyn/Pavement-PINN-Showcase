@@ -8,6 +8,7 @@ import { V6_ROLES, type V6Role } from '../../src/domain/v6/roles';
 import type { V5Actor } from '../../src/domain/v5/model';
 import type { V5Store } from '../v5/store';
 import { MAX_PIN_TRIES, type LoginResult, type StaffMember, type Workspaces } from './workspaces';
+import { asyncRoute } from '../http/asyncRoute';
 
 export interface SessionIssuer {
   issue(kind: 'STAFF' | 'REMEMBER', id: string, extra: { hours: number; epoch: number; sid?: string }): string;
@@ -161,7 +162,7 @@ export function registerV6Routes(router: Router, deps: V6Deps): void {
     res.json({ success: true, data: workspaces.logFor(actor.agencyId!).map((l) => ({ ...l, name: l.memberId ? names.get(l.memberId) ?? null : null })) });
   });
 
-  router.post('/api/v6/team', writeLimit, async (req, res) => {
+  router.post('/api/v6/team', writeLimit, asyncRoute(async (req, res) => {
     const actor = teamActor(req, res, true);
     if (!actor) return;
     const name = String(req.body?.name ?? '').trim();
@@ -171,14 +172,14 @@ export function registerV6Routes(router: Router, deps: V6Deps): void {
     const { member, code } = workspaces.addMember({ agencyId: actor.agencyId!, name, title, role }, new Date().toISOString());
     audit(actor, 'access.staff_added', member.id, role);
     res.json({ success: true, data: { member: memberView(member, 'ACTIVE'), badge: await badge(req, code) } });
-  });
+  }));
 
   const ownMember = (actor: V5Actor, id: string) => {
     const m = workspaces.member(id);
     return m && m.agencyId === actor.agencyId ? m : null;
   };
 
-  router.post('/api/v6/team/:id/renew', writeLimit, async (req, res) => {
+  router.post('/api/v6/team/:id/renew', writeLimit, asyncRoute(async (req, res) => {
     const actor = teamActor(req, res, true);
     if (!actor) return;
     const m = ownMember(actor, req.params.id);
@@ -186,7 +187,7 @@ export function registerV6Routes(router: Router, deps: V6Deps): void {
     if (!m || !code) return sendFail(res, 404, 'NOT_FOUND', 'Staf tidak ditemukan.');
     audit(actor, 'access.code_renewed', m.id, m.role);
     res.json({ success: true, data: { badge: await badge(req, code) } });
-  });
+  }));
 
   router.post('/api/v6/team/:id/revoke', writeLimit, (req, res) => {
     const actor = teamActor(req, res, true);
