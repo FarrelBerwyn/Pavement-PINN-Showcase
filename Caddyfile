@@ -1,0 +1,9 @@
+# SPEC §6: automatic HTTPS (Let's Encrypt) for the domain in .env (DOMAIN=lapor.contoh.id).
+{$DOMAIN} {
+	encode zstd gzip
+	@v5api path /api/v5/*
+	request_body @v5api {
+		max_size 1MB
+	}
+	reverse_proxy app:3100
+}
