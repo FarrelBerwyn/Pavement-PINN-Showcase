@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { FULL_REFERENCE_DATA } from '../tests/helpers/referenceData';
 
 /**
  * Golden path: a citizen reports on the original screen with the live camera, then every role signs in
@@ -99,8 +100,16 @@ test('golden path: report, route, assign, measure, approve, repair, supervise, c
   page.on('pageerror', (e) => errors.push(e.message));
   await liveCamera(context);
 
-  // The OM picks which of Karawang's two AC-WC lines applies. It is never averaged.
-  {
+  // The OM picks which of Karawang's two AC-WC lines applies. It is never averaged. Only the original
+  // data pack has both lines (docs/REFERENCE_DATA.md); with the reconstructed pack the screen must not
+  // invent a second line, so the choice card stays hidden and the book shows the one sourced row.
+  if (!FULL_REFERENCE_DATA) {
+    const { page: p, close } = await staffPage(browser, 'OM', 'cost');
+    await expect(p.getByText('Buku harga', { exact: true }).first()).toBeVisible();
+    await expect(p.getByText(/Aspal Material Aspal Beton/).first()).toBeVisible();
+    await expect(id(p, 'v6-acwc-choice')).toHaveCount(0);
+    await close();
+  } else {
     const { page: p, close } = await staffPage(browser, 'OM', 'cost');
     await expect(id(p, 'v6-acwc-choice')).toBeVisible();
     const pick = id(p, 'v6-acwc-pick-REG-003');

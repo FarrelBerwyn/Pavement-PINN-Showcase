@@ -11,7 +11,15 @@ test('active PINN citizen report hides routine integrity details while reviewer 
   let publicCode = '';
   let locationIntegrityStatus = '';
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    // An anonymous citizen has no session: GET /api/auth/me answers 401 by contract
+    // (tests/integration/session-lifecycle.test.ts) and Chrome logs every 4xx as a console error.
+    // Only that one expected response is ignored; any other console or page error still fails.
+    const expectedAnonymousProbe = message.text().startsWith('Failed to load resource: the server responded with a status of 401')
+      && new URL(message.location().url || 'about:blank').pathname === '/api/auth/me';
+    if (!expectedAnonymousProbe) errors.push(`console: ${message.text()}`);
+  });
   page.on('response', async (response) => {
     if (response.request().method() !== 'POST' || new URL(response.url()).pathname !== '/api/v5/cases') return;
     try {
@@ -83,7 +91,20 @@ test('active PINN citizen report hides routine integrity details while reviewer 
   expect(caseId).toMatch(/^CASE-/);
   expect(publicCode).toMatch(/^(KRW|JKT|IDN)-/);
   expect(['NORMAL_SIGNAL', 'MOCK_DETECTED', 'SUSPICIOUS', 'SIGNAL_UNAVAILABLE']).toContain(locationIntegrityStatus);
-  await expect(page.getByTestId('server-location-integrity')).toHaveCount(0);
+  // The citizen sees a short, neutral note on the server check (tests/unit/v5-capture.test.ts
+  // "active citizen submission renders the server location-integrity assessment"). It must never
+  // carry the shadow score, coordinates, provider signals or reason internals, never call an
+  // unavailable signal "normal", and never read as a rejection.
+  const citizenNote = page.getByTestId('server-location-integrity');
+  await expect(citizenNote).toHaveCount(1);
+  await expect(citizenNote).toHaveAttribute('data-status', locationIntegrityStatus);
+  const noteText = await citizenNote.innerText();
+  expect(noteText).toContain('Hal ini bukan bukti lokasi fisik');
+  expect(noteText).not.toMatch(/skor|score|risk|-?\d+\.\d{3,}|vpn|bot|NATIVE_MOCK|SAMPLE_|ditolak/i);
+  if (locationIntegrityStatus === 'SIGNAL_UNAVAILABLE') {
+    expect(noteText).toContain('tidak tersedia');
+    expect(noteText).not.toContain('Tidak ada indikator mock-location');
+  }
   await expect(page.getByTestId('active-location-integrity-flow')).toHaveCount(0);
   if (locationIntegrityStatus === 'MOCK_DETECTED') {
     await expect(page.getByTestId('fake-gps-warning-dialog')).toBeVisible();
@@ -109,7 +130,7 @@ test('active PINN citizen report hides routine integrity details while reviewer 
   await expect(reviewer.getByTestId('v5-fraud-review-detail')).toContainText('Sinyal native tidak tersedia');
   await expect(reviewer.getByTestId('v5-location-integrity-review')).toContainText('Shadow risk signal');
   const technicalDetails = reviewer.getByTestId('location-integrity-technical-details');
-  await technicalDetails.locator('summary').click();
+  await technicalDetails.locator('summary').first().click(); // outer summary; "Raw audit events" is a nested <details>
   await expect(technicalDetails).toContainText('Evidence IDs');
   await technicalDetails.getByText('Raw audit events').click();
   await expect(technicalDetails).toContainText('Rantai audit valid');

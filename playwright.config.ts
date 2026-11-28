@@ -12,6 +12,13 @@ fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 process.env.E2E_DATA_DIR = DATA_DIR;
 process.env.E2E_ARTIFACT_DIR = ARTIFACT_DIR;
 
+// The e2e server serves the SPA at "/". A bundle built for GitHub Pages (base /PavementPinn/) loads
+// no scripts there and every test would time out on a blank page, so stop early and say why.
+const builtIndex = path.join('dist', 'index.html');
+if (!fs.existsSync(builtIndex) || !/src="\/assets\//.test(fs.readFileSync(builtIndex, 'utf8'))) {
+  throw new Error('dist/ is missing or was not built for base "/". Run: VITE_BASE_PATH=/ npm run build');
+}
+
 // This creates random test-only staff codes/PINs in a unique, gitignored run directory.
 // It never clears or reuses a user's existing .data/e2e directory.
 if (!fs.existsSync(path.join(DATA_DIR, 'test-access.local.json'))) {
