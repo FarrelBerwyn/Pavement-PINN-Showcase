@@ -19,6 +19,7 @@
     "test:e2e": "playwright test",
     "test:e2e:v5": "playwright test -c playwright.v5.config.ts",
     "audit:verify": "tsx scripts/audit/verify-audit-export.ts",
+    "demo:audit": "tsx scripts/demo/audit-demo.ts",
     "reference-data:roles": "tsx scripts/reference-data/generate-roles.ts"
   },
   "dependencies": {

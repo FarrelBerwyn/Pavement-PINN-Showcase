@@ -1,0 +1,35 @@
+{
+  "docId": "DOC-KRW-LFC2JF-v1",
+  "version": 1,
+  "sha256": "c14d951752c4f575e502c202bd06bd484421068e90ca8cf90fa2945eedc7df13",
+  "snapshot": {
+    "chainId": "prod",
+    "lastSeq": 31,
+    "root": "f77ac3b6f91b3d199180fa6e5d74a4fd917f45e713f0251eefc504661d53c740",
+    "period": "adhoc:2026-11-28T23:44:26.659Z"
+  },
+  "checks": {
+    "eventLogIntact": true,
+    "firstFailure": null,
+    "truncated": false,
+    "checkpointRootMatches": true,
+    "issuedEventFound": true,
+    "storedFileMatchesLog": true,
+    "caseEventsCovered": 31
+  },
+  "checkpoint": {
+    "signatureAndLinksOk": true,
+    "historyOk": true
+  },
+  "signingKey": {
+    "keyId": "srv-2026-01",
+    "fingerprintSha256": "5ecbdc1293534ceea3bbde8dc0a9f754432a95af4c121ce58fe6bb0d2294c1c8"
+  },
+  "ots": {
+    "status": "NOT_ANCHORED",
+    "note": "Belum dijangkarkan; OpenTimestamps belum diaktifkan",
+    "proofs": []
+  },
+  "proves": "The document has not changed since it was issued, and the records it uses were in our log at that time.",
+  "doesNotProve": "That the observations are correct. Agencies verify on site."
+}
