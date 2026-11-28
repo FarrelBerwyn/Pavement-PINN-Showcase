@@ -30,7 +30,7 @@ import { canonicalize, sha256Hex, type ChainEvent, type ChainId } from './chain'
 import { V5Store, type IssuedDocument } from './store';
 import { RoadRegistry, parseCsv, type RoutingDecision } from './routing';
 import { CaptureService, analyseTrace, isCaptureFailure } from './capture';
-import { buildPlaceholders, htmlToPdf, qrFor, renderTemplate, reportProblems } from './documents';
+import { buildPlaceholders, documentVerifyUrl, htmlToPdf, qrFor, renderTemplate, reportProblems } from './documents';
 import { inclusionProof, merkleRoot } from './merkle';
 import { readReferenceCsv, referenceStatus } from '../runtime/referenceData';
 import { anchorCheckpoint, registerTransparencyRoutes } from './transparency';
@@ -1232,7 +1232,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const version = (latest?.version ?? 0) + 1;
     const docId = `DOC-${c.publicCode}-v${version}`;
     const snapshot = { chainId, firstSeq: 1, lastSeq: hashes.length, root: checkpoint.root, period: checkpoint.period, time: checkpoint.time };
-    const verifyUrl = `${origin}/v/${docId}`;
+    const verifyUrl = documentVerifyUrl(origin, docId);
     const office = officeDirectory(c.routing?.officeId ?? null);
     const evidenceHashes = c.evidence.map((e) => ({ label: `${e.kind}${e.stage ? ` ${e.stage}` : ''}`, sha256Public: e.sha256, sha256Enc: capture.get(e.id)?.sha256OriginalEnc ?? null }));
     const values = buildPlaceholders({ docId, version, supersedes: latest?.id ?? null, c, events: caseEvents, evidenceHashes, snapshot, verifyUrl, authorityAddress: office.address, authorityContact: office.contact, signingKey: { keyId: store.chain.keyId, fingerprintSha256: publicKeyFingerprint(store.chain.publicKey) }, anchorStatus: anchorStatusLine(null) }, await qrFor(verifyUrl));

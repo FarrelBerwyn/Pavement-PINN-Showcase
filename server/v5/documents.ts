@@ -12,6 +12,7 @@ import QRCode from 'qrcode';
 import type { V5Case } from '../../src/domain/v5/model';
 import { V5_STATE_LABELS } from '../../src/domain/v5/model';
 import { bannedWordsIn } from '../../src/domain/v5/wording';
+import { normalizeBasePath } from '../../src/constants/deployment';
 import type { ChainEvent } from './chain';
 import { readReferenceText } from '../runtime/referenceData';
 
@@ -32,7 +33,35 @@ const STATUS_ID: Record<string, { label: string; cls: string }> = {
 };
 const statusChip = (s: string) => `<span class="status status-${STATUS_ID[s]?.cls ?? 'input'}">${esc(STATUS_ID[s]?.label ?? s)}</span>`;
 
-const EVENT_STEP_ID: Record<string, string> = {
+/** Indonesian label of every case-level event type, so the chronology never prints a raw code. */
+export const EVENT_STEP_ID: Record<string, string> = {
+  'case.idempotency_response_saved': 'Jawaban pengiriman disimpan (kirim ulang tidak membuat kasus ganda)',
+  'case.risk_assessed': 'Penilaian awal sinyal laporan untuk petugas',
+  'case.risk_reassessed': 'Penilaian sinyal laporan diperbarui',
+  'case.fraud_review': 'Tinjauan laporan oleh petugas dicatat',
+  'case.internal_note': 'Catatan internal petugas',
+  'case.merged': 'Digabung dengan laporan lain',
+  'case.referred': 'Diteruskan ke kanal resmi',
+  'case.deleted': 'Data kasus dihapus',
+  'correction.recorded': 'Koreksi data dicatat',
+  'cost.compared': 'Estimasi dibandingkan dengan nilai yang dilaporkan',
+  'cost.submitted_compared': 'Nilai yang dikirim dibandingkan dengan estimasi',
+  'escalation.reached': 'Tahap tindak lanjut berikutnya tercapai',
+  'evidence.original_accessed': 'Foto asli dibuka petugas berwenang',
+  'inspection.reinspection_requested': 'Inspeksi ulang diminta',
+  'location.claim_recorded': 'Lokasi dari perangkat dicatat',
+  'location.shadow_assessed': 'Sinyal lokasi dinilai untuk petugas (tidak menolak laporan)',
+  'location_integrity.assessment_created': 'Pemeriksaan lokasi dibuat',
+  'location_integrity.challenge_issued': 'Warga diminta memeriksa ulang lokasi',
+  'location_integrity.recheck_completed': 'Pemeriksaan ulang lokasi selesai',
+  'location_integrity.response_recorded': 'Penjelasan warga dicatat',
+  'location_integrity.reviewer_action': 'Tindak lanjut pemeriksa lokasi dicatat',
+  'routing.inbox': 'Masuk kotak masuk instansi',
+  'routing.ownership_confirmed': 'Kewenangan ruas dikonfirmasi',
+  'routing.card_updated': 'Data kewenangan ruas diperbarui',
+  'access.guest_code_issued': 'Kode akses pelaksana diterbitkan',
+  'work.declared': 'Volume dan biaya dilaporkan pelaksana',
+  'ai.suggestion_decided': 'Saran AI diputuskan petugas',
   'case.submitted': 'Laporan warga diterima',
   'case.screening_started': 'Penyaringan otomatis dimulai',
   'case.screened': 'Penyaringan dan penentuan kewenangan selesai',
@@ -280,6 +309,14 @@ export async function htmlToPdf(html: string, workDir: string, snapshotTime: str
     fs.rmSync(file, { force: true });
   }
 }
+
+/**
+ * Absolute link printed in the PDF and its QR code. The SPA lives under the deployment base path
+ * (VITE_BASE_PATH, default /PavementPinn/), so the link must include it or it opens a 404 page.
+ * PUBLIC_URL is an origin (.env.example), never a path.
+ */
+export const documentVerifyUrl = (origin: string, docId: string, basePath = normalizeBasePath(process.env.VITE_BASE_PATH)) =>
+  `${origin.replace(/\/+$/, '')}${basePath}v/${encodeURIComponent(docId)}`;
 
 export const qrFor = (url: string) => QRCode.toDataURL(url, { margin: 1, width: 240, errorCorrectionLevel: 'M' });
 
