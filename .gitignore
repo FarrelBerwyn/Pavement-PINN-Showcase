@@ -50,3 +50,4 @@ session-secret
 session-key
 log-pepper
 code-pepper
+.claude/settings.local.json
