@@ -650,7 +650,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     });
     const duplicates = store.list().filter((other) => other.id !== c.id && other.state && V5_STATE_LABELS[other.state].open && distanceM(other, c) <= 25).map((other) => ({ id: other.id, publicCode: other.publicCode, state: other.state, distanceM: Math.round(distanceM(other, c)) }));
     const integrityEvents = store.eventsFor(c.id, c.chainId).filter((event) => event.type.startsWith('location_integrity.'));
-    const integrityWorkflow = integrityEvents.flatMap((event) => {
+    const integrityWorkflow: Record<string, unknown>[] = integrityEvents.flatMap((event) => {
       const payload = event.payload as Record<string, unknown>;
       return event.type === 'location_integrity.assessment_created' || event.type === 'location_integrity.recheck_completed'
         ? [{ kind: 'ASSESSMENT', at: event.server_received_at, ...(payload.assessment as Record<string, unknown>) }]
@@ -660,6 +660,13 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
             ? [{ kind: 'REVIEWER_ACTION', at: event.server_received_at, ...payload }]
             : [];
     });
+    // Without a citizen check dialog no assessment event exists, yet the reviewer-action endpoint
+    // checks against the assessment derived from the stored report. Show that same one, marked as
+    // derived, so a reviewer can act on every case (shadow-only: actions never change state).
+    if (!integrityWorkflow.some((item) => item.kind === 'ASSESSMENT')) {
+      const derived = integrityAssessmentFor(c);
+      integrityWorkflow.unshift({ kind: 'ASSESSMENT', at: String(derived.assessedAt ?? c.createdAt), ...derived, derived: true });
+    }
     res.json({ success: true, data: { caseId: c.id, publicCode: c.publicCode, createdAt: c.createdAt, state: c.state, hazard: c.hazard, location: c.location, locationIntegrity: c.locationIntegrity ?? null, locationSamples: c.locationSamples ?? null, locationRiskAssessment: c.locationRiskAssessment ?? null, browserDeviceIntelligence: c.browserDeviceIntelligence ?? null, evidence, screening: c.screening, duplicates, risk: c.fraudReview ?? null, assessments: c.riskAssessments ?? [], reviewHistory: c.fraudReview?.history ?? [], integrityWorkflow } });
   });
 

@@ -592,6 +592,33 @@ test('stale location metadata produces a warning and human evidence path without
   assert.equal('riskAssessments' in track.body.data, false);
 });
 
+test('a reviewer can act on the location check of a report whose citizen never opened the check dialog', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const evidenceId = await shot(device, 'no-challenge', 'OVERVIEW');
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -6.21, lon: 106.86, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const { caseId } = sent.body.data;
+  assert.equal(apiStore.eventsFor(caseId, 'prod').some((e) => e.type === 'location_integrity.assessment_created'), false, 'no citizen challenge was opened');
+  const reviewer = await login('ACC-COORD');
+  const detail = await call(`/api/v5/cases/${caseId}/review-detail`, { token: reviewer });
+  assert.equal(detail.status, 200);
+  const assessment = (detail.body.data.integrityWorkflow as { kind: string; assessmentId?: string; assessmentVersion?: number; status?: string; source?: string; limitations?: string[]; derived?: boolean }[]).find((item) => item.kind === 'ASSESSMENT');
+  assert.ok(assessment, 'the reviewer sees the server assessment the action endpoint checks against');
+  assert.equal(assessment.derived, true, 'marked as derived from the stored report, not a recorded check');
+  assert.equal(assessment.source, 'PWA_BROWSER');
+  assert.equal(assessment.status, 'SIGNAL_UNAVAILABLE', 'a browser report is never called normal');
+  assert.ok(assessment.limitations?.includes('This assessment does not prove physical location.'));
+  const before = apiStore.get(caseId)!;
+  const acted = await call(`/api/v5/cases/${caseId}/location-integrity/reviewer-action`, { token: reviewer, body: { assessmentId: assessment.assessmentId, assessmentVersion: assessment.assessmentVersion, action: 'ACCEPT_WITH_REVIEW', note: 'Foto dan titik sesuai.' } });
+  assert.equal(acted.status, 200, JSON.stringify(acted.body));
+  const after = apiStore.get(caseId)!;
+  assert.equal(after.state, before.state, 'a reviewer action never changes the case state');
+  assert.equal(after.hazard, before.hazard, 'nor the damage severity');
+  const again = await call(`/api/v5/cases/${caseId}/review-detail`, { token: reviewer });
+  const kinds = (again.body.data.integrityWorkflow as { kind: string }[]).map((item) => item.kind);
+  assert.deepEqual(kinds, ['ASSESSMENT', 'REVIEWER_ACTION']);
+});
+
 test('API: the complaint draft opens after 30 real days, and the ladder follows the clock', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const id = await shot(device, 'x', 'OVERVIEW');
