@@ -101,7 +101,11 @@ export function syntheticJpeg(): Buffer {
   return out.stdout;
 }
 
-/** An RDD2022 road-damage photo (tests/fixtures), re-encoded with a unique comment so it is never "reused". */
+/**
+ * An RDD2022 road-damage photo (tests/fixtures) with a unique comment. The comment changes the bytes,
+ * not the picture: the server's perceptual hash still sees the same photo, so each fixture may be
+ * uploaded as evidence by ONE test only (api-flows: D40/108, D20/803; ui-flows: D40/937).
+ */
 export function rddPhoto(file: string): Buffer {
   const bytes = fs.readFileSync(path.join('tests/fixtures/dataset-reference/rdd2022', file));
   const comment = Buffer.from(randomUUID());

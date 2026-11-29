@@ -69,7 +69,9 @@ let docId = '';
 
 test('[E2.1] citizen report: RDD2022 photo through the live camera, GPS samples, location confirmation, tracking code and the server location summary', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: AT_KRW.lat, longitude: AT_KRW.lon, accuracy: 8 }, permissions: ['geolocation', 'camera'] });
-  await cameraWithFixture(context, 'D40/Czech_000108.jpg');
+  // A photo no other test uploads as evidence: the server refuses a perceptually identical photo twice
+  // (api-flows uses D40/Czech_000108 and D20/Czech_000803 as evidence).
+  await cameraWithFixture(context, 'D40/Czech_000937.jpg');
   const page = await context.newPage();
   const seen = watch(page);
   let sentBody: Record<string, unknown> | null = null;
