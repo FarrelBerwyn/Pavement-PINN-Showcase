@@ -574,7 +574,11 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const note = typeof body.note === 'string' ? body.note.slice(0, 500) : null;
     if (note && bannedWordsIn(note).length > 0) return sendFail(res, 400, 'VALIDATION', 'Please describe the damage in neutral words.');
 
-    const submit = store.apply({ ...c0, note }, { action: 'SUBMIT', evidence: claimed.refs, classGuess: body.classGuess ?? null, sizeBand: body.sizeBand ?? null, trace }, actor, now, 0);
+    // Optional guesses: shown publicly as damageClass and logged, so only a taxonomy code / size band;
+    // anything else is stored as "not given" rather than refusing the report.
+    const classGuess = typeof body.classGuess === 'string' && /^[A-Z][A-Z_]{2,39}$/.test(body.classGuess) ? body.classGuess : null;
+    const sizeBand = typeof body.sizeBand === 'string' && ['S', 'M', 'L', 'T1', 'T2', 'T3'].includes(body.sizeBand) ? body.sizeBand : null;
+    const submit = store.apply({ ...c0, note }, { action: 'SUBMIT', evidence: claimed.refs, classGuess, sizeBand, trace }, actor, now, 0);
     if ('ok' in submit) return sendFail(res, httpStatus(submit.code), submit.code, submit.message, submit.rule);
 
     // SYSTEM screening: detection result and routing. It ends in TRIAGE, never in ACCEPTED (SYS-3).

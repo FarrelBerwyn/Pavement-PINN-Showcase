@@ -731,6 +731,18 @@ test('public endpoints show neither the citizen GPS trail nor internal review ev
   for (const e of track.body.data.timeline as { type: string; label: string }[]) assert.notEqual(e.label, e.type, `${e.type} has no public label`);
 });
 
+test('malformed damage guesses are stored as not given, never logged or shown as typed', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'odd-guess', 'OVERVIEW')], lat: -6.2401, lon: 106.8401, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() }, classGuess: 1.5, sizeBand: 'jalan ini pasti fiktif' } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const stored = apiStore.get(sent.body.data.caseId)!;
+  assert.equal(stored.damageClass, null);
+  assert.equal(stored.sizeBand, null);
+  const good = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'good-guess', 'OVERVIEW')], lat: -6.2402, lon: 106.8402, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() }, classGuess: 'POTHOLE', sizeBand: 'M' } });
+  assert.equal(apiStore.get(good.body.data.caseId)!.damageClass, 'POTHOLE');
+  assert.equal(apiStore.get(good.body.data.caseId)!.sizeBand, 'M');
+});
+
 test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const evidenceId = await shot(device, 'forced-failure', 'OVERVIEW');
