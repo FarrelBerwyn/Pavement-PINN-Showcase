@@ -29,7 +29,7 @@
     "quiet": false,
     "projects": [
       {
-        "outputDir": "/Users/salmonella/Projects/pavement-pinn/test-results/e2e-security-1795916328746-70791/runner",
+        "outputDir": "/Users/salmonella/Projects/pavement-pinn/test-results/e2e-security-1795917906896-80831/runner",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -54,7 +54,7 @@
       "command": "node dist/server.cjs",
       "url": "http://127.0.0.1:5277/api/health",
       "env": {
-        "DATA_DIR": ".data/e2e-security-1795916328746-70791",
+        "DATA_DIR": ".data/e2e-security-1795917906896-80831",
         "PORT": "5277",
         "VITE_BASE_PATH": "/",
         "NODE_ENV": "production",
@@ -89,12 +89,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 4790,
+                  "duration": 4626,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-29T01:38:49.597Z",
+                  "startTime": "2026-11-29T02:05:07.764Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -131,12 +131,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3154,
+                  "duration": 3192,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-29T01:38:54.651Z",
+                  "startTime": "2026-11-29T02:05:12.716Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -165,12 +165,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 4213,
+                  "duration": 4201,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-29T01:38:57.810Z",
+                  "startTime": "2026-11-29T02:05:15.914Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -199,12 +199,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 398,
+                  "duration": 424,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-29T01:39:02.029Z",
+                  "startTime": "2026-11-29T02:05:20.121Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -233,12 +233,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3293,
+                  "duration": 3315,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-29T01:39:02.432Z",
+                  "startTime": "2026-11-29T02:05:20.550Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -267,12 +267,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 4072,
+                  "duration": 4074,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-29T01:39:05.730Z",
+                  "startTime": "2026-11-29T02:05:23.871Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -290,8 +290,8 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-29T01:38:49.029Z",
-    "duration": 36478.48,
+    "startTime": "2026-11-29T02:05:07.201Z",
+    "duration": 35968.862,
     "expected": 6,
     "skipped": 0,
     "unexpected": 0,

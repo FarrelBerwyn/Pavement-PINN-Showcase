@@ -1,6 +1,6 @@
 {
-  "reinspectionAndReturn": "CASE-75fb991641c32f24",
-  "temporaryWithoutCost": "CASE-bcc6b04d33d21b01",
+  "reinspectionAndReturn": "CASE-5dbb32507a703b46",
+  "temporaryWithoutCost": "CASE-34c4705e168bf1cc",
   "steps": [
     "REQUEST_REINSPECTION → INSPECTION_ASSIGNED",
     "RETURN_PLAN → INSPECTION_VERIFIED",

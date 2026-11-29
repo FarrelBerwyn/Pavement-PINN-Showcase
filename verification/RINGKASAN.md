@@ -1,10 +1,10 @@
 # Ringkasan verifikasi menyeluruh (`npm run verify:all`)
 
-Dijalankan: run 2/2 2026-11-29T01:38:17Z · selesai 2026-11-29T01:44:08.288Z · commit `3549c6f` · Node v26.13.1
+Dijalankan: 2026-11-29T02:04:35.412Z · selesai 2026-11-29T02:10:26.401Z · commit `542a542` · Node v26.13.1
 
 **Hasil: SEMUA LULUS** — 10/10 tahap, 16/16 alur.
 
-Jumlah tes: Node 741/741 lulus · Python 101/101 · Playwright default 6/6 · v5 13/13 · pembuktian alur 18/18.
+Jumlah tes: Node 756/756 lulus · Python 101/101 · Playwright default 6/6 · v5 13/13 · pembuktian alur 18/18.
 
 ## Tahap
 
@@ -16,7 +16,7 @@ Jumlah tes: Node 741/741 lulus · Python 101/101 · Playwright default 6/6 · v5
 | 4 | pytest inference/ | LULUS | 7 s | `./inference/.venv/bin/python -m pytest -q -rA -p no:cacheprovider` | verification/logs/04-pytest.log |
 | 5 | Build produksi (base "/") | LULUS | 2 s | `npm run build` | verification/logs/05-build.log |
 | 6 | Playwright default (staf v6) | LULUS | 37 s | `npx playwright test --reporter=list,json` | verification/logs/06-e2e-default.log |
-| 7 | Playwright v5 (golden path + integritas lokasi) | LULUS | 146 s | `npx playwright test -c playwright.v5.config.ts --reporter=list,json` | verification/logs/07-e2e-v5.log |
+| 7 | Playwright v5 (golden path + integritas lokasi) | LULUS | 147 s | `npx playwright test -c playwright.v5.config.ts --reporter=list,json` | verification/logs/07-e2e-v5.log |
 | 8 | Playwright pembuktian alur (e2e-verify, API + browser) | LULUS | 122 s | `npx playwright test -c playwright.verify.config.ts` | verification/logs/08-e2e-verify.log |
 | 9 | Ketahanan (restart, AI mati, tabel hilang, rate limit) | LULUS | 7 s | `/usr/local/bin/node ./node_modules/tsx/dist/cli.mjs scripts/verify/resilience.ts` | verification/logs/09-ketahanan.log |
 | 10 | Smoke test pasca-deploy (npm run smoke) ke server produksi lokal | LULUS | 6 s | `/usr/local/bin/node ./node_modules/tsx/dist/cli.mjs scripts/smoke/smoke.ts http://127.0.0.1:5397` | verification/logs/10-smoke.log |

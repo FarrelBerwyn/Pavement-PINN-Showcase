@@ -25,9 +25,9 @@ Setiap route dibuka di desktop 1280×800 dan HP 390×844 pada build produksi. Sc
 | desktop | /eskalasi/ | /login/ | 0 | 0 |
 | desktop | /rapor/ | /login/ | 0 | 0 |
 | desktop | /ruas/osm-road/ | /login/ | 0 | 0 |
-| desktop | /pantau/KRW-NRPEEM/ | /pantau/KRW-NRPEEM/ | 0 | 0 |
-| desktop | /lacak/KRW-NRPEEM/ | /lacak/KRW-NRPEEM/ | 0 | 0 |
-| desktop | /v/DOC-KRW-BK3JMJ-v1/ | /v/DOC-KRW-BK3JMJ-v1/ | 0 | 0 |
+| desktop | /pantau/KRW-5Q5LC6/ | /pantau/KRW-5Q5LC6/ | 0 | 0 |
+| desktop | /lacak/KRW-5Q5LC6/ | /lacak/KRW-5Q5LC6/ | 0 | 0 |
+| desktop | /v/DOC-KRW-LNERBV-v1/ | /v/DOC-KRW-LNERBV-v1/ | 0 | 0 |
 | desktop | /kerja/m/today/ (OM) | /kerja/m/today/ | 0 | 0 |
 | desktop | /kerja/m/inbox/ (OM) | /kerja/m/inbox/ | 0 | 0 |
 | desktop | /kerja/m/field/ (OM) | /kerja/m/field/ | 0 | 0 |
@@ -59,9 +59,9 @@ Setiap route dibuka di desktop 1280×800 dan HP 390×844 pada build produksi. Sc
 | hp | /eskalasi/ | /login/ | 0 | 0 |
 | hp | /rapor/ | /login/ | 0 | 0 |
 | hp | /ruas/osm-road/ | /login/ | 0 | 0 |
-| hp | /pantau/KRW-NRPEEM/ | /pantau/KRW-NRPEEM/ | 0 | 0 |
-| hp | /lacak/KRW-NRPEEM/ | /lacak/KRW-NRPEEM/ | 0 | 0 |
-| hp | /v/DOC-KRW-BK3JMJ-v1/ | /v/DOC-KRW-BK3JMJ-v1/ | 0 | 0 |
+| hp | /pantau/KRW-5Q5LC6/ | /pantau/KRW-5Q5LC6/ | 0 | 0 |
+| hp | /lacak/KRW-5Q5LC6/ | /lacak/KRW-5Q5LC6/ | 0 | 0 |
+| hp | /v/DOC-KRW-LNERBV-v1/ | /v/DOC-KRW-LNERBV-v1/ | 0 | 0 |
 | hp | /kerja/m/today/ (OM) | /kerja/m/today/ | 0 | 0 |
 | hp | /kerja/m/inbox/ (OM) | /kerja/m/inbox/ | 0 | 0 |
 | hp | /kerja/m/field/ (OM) | /kerja/m/field/ | 0 | 0 |

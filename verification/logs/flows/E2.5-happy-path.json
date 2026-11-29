@@ -1,10 +1,10 @@
 {
-  "caseId": "CASE-38ae8597a2f87d75",
-  "publicCode": "KRW-TKU8PL",
+  "caseId": "CASE-f17b034314ed5f0b",
+  "publicCode": "KRW-S9VT9L",
   "pinnLifeMonths": {
     "p10": 0,
     "p50": 0.2,
-    "p90": 2.3
+    "p90": 2.2
   },
   "finalState": "CLOSED",
   "events": [

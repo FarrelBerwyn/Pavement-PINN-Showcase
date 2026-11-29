@@ -1,10 +1,10 @@
 {
-  "pending": "CASE-48f3fff1e0057c53",
-  "hazard": "CASE-48f3fff1e0057c53",
-  "referred": "CASE-b67cf54dd4a50be5",
+  "pending": "CASE-506857c4a03aaa76",
+  "hazard": "CASE-506857c4a03aaa76",
+  "referred": "CASE-6ffff19931c5cf7d",
   "merged": {
-    "from": "CASE-0d9ea82a23b30720",
-    "into": "CASE-b2a2798191b6b7a7"
+    "from": "CASE-2d37affc28a194a3",
+    "into": "CASE-e88f728ba85075db"
   },
-  "transferred": "CASE-47e0c7b9460f595b"
+  "transferred": "CASE-95b172a7af1048c3"
 }
