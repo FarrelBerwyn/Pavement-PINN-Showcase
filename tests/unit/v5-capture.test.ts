@@ -615,6 +615,78 @@ test('a real phone fix with fractional accuracy and sensor values is accepted an
   assert.equal((await call('/api/v5/public/chain/prod/verify')).body.data.ok, true);
 });
 
+test('shadow location data never blocks a report and missing GPS is unavailable, not suspicious', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const confirmation = () => ({ confirmed: true, at: new Date().toISOString() });
+  // 1. Samples from a phone whose clock is off, or a form left open for 31 minutes: the report goes in,
+  //    the samples are ignored and the log says so.
+  const stale = [{ sequence: 1, lat: -6.2101, lon: 106.8601, accuracyM: 9, t: Date.now() - 31 * 60_000, speedMps: null, altitudeM: null, headingDeg: null }];
+  const first = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'stale-samples', 'OVERVIEW')], lat: -6.2101, lon: 106.8601, accuracyM: 9, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation(), captureSessionId: '22222222-3333-4444-8555-666666666666', gpsSamples: stale } });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(apiStore.get(first.body.data.caseId)!.locationSamples, null);
+  const claim = apiStore.eventsFor(first.body.data.caseId, 'prod').find((e) => e.type === 'location.claim_recorded')!;
+  assert.equal(claim.payload.gps_samples_status, 'IGNORED_INVALID');
+
+  // 2. A map pin carries no GPS accuracy (the client sends 999): unavailable, not "suspicious".
+  const pin = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'map-pin', 'OVERVIEW')], lat: -6.9175, lon: 107.6191, accuracyM: 999, locationSource: 'map_pin', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
+  assert.equal(pin.status, 200, JSON.stringify(pin.body));
+  assert.notEqual(pin.body.data.locationIntegrity.status, 'SUSPICIOUS');
+  assert.ok(!pin.body.data.locationIntegrity.reasonCodes.includes('GPS_ACCURACY_LOW'));
+  assert.ok(pin.body.data.locationIntegrity.reasonCodes.includes('DEVICE_GPS_SIGNAL_UNAVAILABLE'));
+  assert.ok(!(apiStore.get(pin.body.data.caseId)!.fraudReview?.signals ?? []).includes('GPS_ACCURACY_LOW'));
+
+  // 3. A real GPS report shortly after a map pin far away is not "implausible travel": the pin was never a position.
+  //    (A fresh device, so its only earlier report is the pin.)
+  const traveller = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const pinFirst = await call('/api/v5/cases', { token: traveller, body: { mode: 'SINGLE', evidenceIds: [await shot(traveller, 'pin-bandung', 'OVERVIEW')], lat: -6.9175, lon: 107.6191, accuracyM: 999, locationSource: 'map_pin', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
+  assert.equal(pinFirst.status, 200, JSON.stringify(pinFirst.body));
+  const gps = [{ sequence: 1, lat: -6.2001, lon: 106.8501, accuracyM: 8, t: Date.now() - 1_000, speedMps: null, altitudeM: null, headingDeg: null }];
+  const after = await call('/api/v5/cases', { token: traveller, body: { mode: 'SINGLE', evidenceIds: [await shot(traveller, 'after-pin', 'OVERVIEW')], lat: -6.2001, lon: 106.8501, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation(), captureSessionId: '33333333-4444-4555-8666-777777777777', gpsSamples: gps } });
+  assert.equal(after.status, 200, JSON.stringify(after.body));
+  const codes = apiStore.get(after.body.data.caseId)!.locationRiskAssessment!.reasons.map((r) => r.code);
+  assert.ok(!codes.includes('HISTORY_TRAVEL_IMPLAUSIBLE'), codes.join(','));
+
+  // A poor real GPS fix still counts as a quality signal (the map-pin rule does not hide it).
+  const poor = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'poor-gps', 'OVERVIEW')], lat: -6.2501, lon: 106.8001, accuracyM: 120, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
+  assert.ok(poor.body.data.locationIntegrity.reasonCodes.includes('GPS_ACCURACY_LOW'));
+  assert.equal(poor.body.data.state, 'TRIAGE', 'and still never rejects');
+
+  // Every reason text written to the audit log passes the neutral-wording check.
+  for (const caseId of [first.body.data.caseId, pin.body.data.caseId, after.body.data.caseId]) {
+    const shadow = apiStore.eventsFor(caseId, 'prod').find((e) => e.type === 'location.shadow_assessed')!;
+    assert.deepEqual(bannedWordsIn(JSON.stringify(shadow.payload)), [], caseId);
+  }
+});
+
+test('free text that reaches the append-only log or the public page passes the neutral-wording check', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'wording', 'OVERVIEW')], lat: -6.2301, lon: 106.8301, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const { caseId } = sent.body.data;
+  const eventsBefore = apiStore.eventsFor(caseId, 'prod').length;
+  const reviewer = await login('ACC-COORD');
+  const accusing = 'Petugas itu korupsi dan curang.';
+
+  const explanation = await call(`/api/v5/cases/${caseId}/location-integrity/response`, { token: device, body: { action: 'PROVIDE_EXPLANATION', challengeId: 'c', nonce: 'n', assessmentId: 'a', assessmentVersion: 1, explanation: accusing }, idempotencyKey: 'wordingExplanationKey_0001' });
+  assert.equal(explanation.status, 400);
+  assert.match(explanation.body.error.message, /neutral/);
+
+  const assessment = ((await call(`/api/v5/cases/${caseId}/review-detail`, { token: reviewer })).body.data.integrityWorkflow as { kind: string; assessmentId: string; assessmentVersion: number }[]).find((i) => i.kind === 'ASSESSMENT')!;
+  const note = await call(`/api/v5/cases/${caseId}/location-integrity/reviewer-action`, { token: reviewer, body: { assessmentId: assessment.assessmentId, assessmentVersion: assessment.assessmentVersion, action: 'ESCALATE', note: accusing } });
+  assert.equal(note.status, 400);
+
+  const review = await call(`/api/v5/cases/${caseId}/review`, { token: reviewer, body: { action: 'REQUEST_EVIDENCE', reasonCode: 'EVIDENCE_MORE', reason: `Mohon foto lagi, ${accusing}` } });
+  assert.equal(review.status, 400, 'this reason is published on the public tracking page');
+
+  const auditor = await login('ACC-AUDIT');
+  assert.equal((await call(`/api/v5/cases/${caseId}/flags`, { token: auditor, body: { wordingId: 'W-01', value: 'jelas fiktif', note: 'Mohon dibandingkan.' } })).status, 400);
+  assert.equal((await call(`/api/v5/cases/${caseId}/flags`, { token: auditor, body: { wordingId: 'W-01', code: 'pekerjaan fiktif', note: 'Mohon dibandingkan.' } })).status, 400);
+
+  assert.equal(apiStore.eventsFor(caseId, 'prod').length, eventsBefore, 'nothing was written to the log');
+  // Neutral text still goes through.
+  assert.equal((await call(`/api/v5/cases/${caseId}/location-integrity/reviewer-action`, { token: reviewer, body: { assessmentId: assessment.assessmentId, assessmentVersion: assessment.assessmentVersion, action: 'ACCEPT_WITH_REVIEW', note: 'Titik sesuai foto.' } })).status, 200);
+});
+
 test('public endpoints show neither the citizen GPS trail nor internal review events', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const jpegBytes = Buffer.from(JPEG.split(',')[1], 'base64');

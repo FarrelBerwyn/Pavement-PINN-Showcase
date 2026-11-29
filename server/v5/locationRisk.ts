@@ -124,7 +124,7 @@ export function assessLocationRisk(input: LocationRiskInput): LocationRiskAssess
   const received = Date.parse(input.receivedAt);
   const samples = input.samples;
   if (!samples.length) {
-    reasons.push(reason('GPS_SAMPLES_UNAVAILABLE', 1, 0.2, 5, 'No multi-sample browser location history was provided.', 'Missing samples can result from permission, device, or network conditions and are not evidence of fraud.'));
+    reasons.push(reason('GPS_SAMPLES_UNAVAILABLE', 1, 0.2, 5, 'No multi-sample browser location history was provided.', 'Missing samples can result from permission, device, or network conditions and say nothing about the reporter.'));
   } else {
     const poorAccuracy = samples.filter((s) => s.accuracyM > 100).length / samples.length;
     if (poorAccuracy > 0) reasons.push(reason('GPS_QUALITY_LIMITED', poorAccuracy, 0.25, 10, `${Math.round(poorAccuracy * 100)}% of samples report accuracy above 100 m.`, 'Accuracy values are client claims and poor reception is common indoors or in dense areas.'));

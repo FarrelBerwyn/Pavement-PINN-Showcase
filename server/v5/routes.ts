@@ -494,22 +494,30 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const locationSource = ['device_gps', 'map_pin', 'manual'].includes(body.locationSource) ? body.locationSource as 'device_gps' | 'map_pin' | 'manual' : null;
     if (!locationSource) return sendFail(res, 400, 'VALIDATION', 'Location source is missing.');
     const locationCapturedAt = typeof body.locationCapturedAt === 'string' && Number.isFinite(Date.parse(body.locationCapturedAt)) ? body.locationCapturedAt : null;
+    // GPS samples are shadow-only data: a sample set the server cannot use (phone clock off, form left
+    // open, malformed) is ignored and noted in the log, never a reason to refuse the report.
     let locationSamples: V5Case['locationSamples'] = null;
-    if (body.gpsSamples !== undefined || body.captureSessionId !== undefined) {
-      if (typeof body.captureSessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.captureSessionId) || !Array.isArray(body.gpsSamples) || body.gpsSamples.length < 1 || body.gpsSamples.length > 12) return sendFail(res, 400, 'GPS_SAMPLES_INVALID', 'GPS sample session is invalid.');
+    let gpsSamplesStatus: 'NONE' | 'PROVIDED' | 'IGNORED_INVALID' = 'NONE';
+    const parseSamples = (): V5Case['locationSamples'] | 'INVALID' => {
+      if (typeof body.captureSessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.captureSessionId) || !Array.isArray(body.gpsSamples) || body.gpsSamples.length < 1 || body.gpsSamples.length > 12) return 'INVALID';
       const samples: NonNullable<V5Case['locationSamples']>['samples'] = [];
       let previousSequence = 0;
       let previousSampleTime = -Infinity;
       for (const item of body.gpsSamples as Record<string, unknown>[]) {
-        if (!item || typeof item !== 'object' || Array.isArray(item) || !validateCoordinates(item.lat as number, item.lon as number) || typeof item.accuracyM !== 'number' || !Number.isFinite(item.accuracyM) || item.accuracyM < 0 || typeof item.t !== 'number' || !Number.isFinite(item.t) || item.t > Date.now() + 60_000 || item.t < Date.now() - 30 * 60_000 || item.t < previousSampleTime || !Number.isInteger(item.sequence) || Number(item.sequence) <= previousSequence) return sendFail(res, 400, 'GPS_SAMPLES_INVALID', 'GPS samples contain invalid coordinates, time, accuracy, or order.');
+        if (!item || typeof item !== 'object' || Array.isArray(item) || !validateCoordinates(item.lat as number, item.lon as number) || typeof item.accuracyM !== 'number' || !Number.isFinite(item.accuracyM) || item.accuracyM < 0 || typeof item.t !== 'number' || !Number.isFinite(item.t) || item.t > Date.now() + 60_000 || item.t < Date.now() - 30 * 60_000 || item.t < previousSampleTime || !Number.isInteger(item.sequence) || Number(item.sequence) <= previousSequence) return 'INVALID';
         const optional = (value: unknown) => value === null ? null : typeof value === 'number' && Number.isFinite(value) ? value : undefined;
         const speed = optional(item.speedMps), altitude = optional(item.altitudeM), heading = optional(item.headingDeg);
-        if (speed === undefined || altitude === undefined || heading === undefined || (speed !== null && speed < 0) || (heading !== null && (heading < 0 || heading >= 360))) return sendFail(res, 400, 'GPS_SAMPLES_INVALID', 'GPS sensor values are invalid.');
+        if (speed === undefined || altitude === undefined || heading === undefined || (speed !== null && speed < 0) || (heading !== null && (heading < 0 || heading >= 360))) return 'INVALID';
         previousSequence = Number(item.sequence);
         previousSampleTime = item.t;
         samples.push({ lat: item.lat as number, lon: item.lon as number, accuracyM: item.accuracyM, capturedAt: new Date(item.t).toISOString(), speedMps: speed, altitudeM: altitude, headingDeg: heading, sequence: previousSequence });
       }
-      locationSamples = { captureSessionId: body.captureSessionId, samples };
+      return { captureSessionId: body.captureSessionId, samples };
+    };
+    if (body.gpsSamples !== undefined || body.captureSessionId !== undefined) {
+      const parsed = parseSamples();
+      if (parsed === 'INVALID') gpsSamplesStatus = 'IGNORED_INVALID';
+      else { locationSamples = parsed; gpsSamplesStatus = 'PROVIDED'; }
     }
 
     // Fingerprint links bind the client event to both this idempotency key and capture session.
@@ -564,7 +572,9 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const duplicateCases = store.list().filter((o) => o.id !== begin.case.id && o.state && V5_STATE_LABELS[o.state].open && distanceM(o, begin.case) <= 25);
     const duplicates = duplicateCases.map((o) => o.publicCode);
     const integrityCapturedAt = locationCapturedAt ?? (typeof records[0]?.clientTime === 'string' ? records[0].clientTime : null);
-    const riskInput = { latitude: lat, longitude: lon, accuracyM, locationTimestamp: integrityCapturedAt, receivedAt: Date.now(), hasRealDamageDetection: aiRan && bestDetection !== null, bestDetectionConfidence: bestDetection?.confidence ?? null, duplicateCaseCount: duplicateCases.length, duplicateEvidence: records.some((r) => r.checks.duplicate?.startsWith('MATCH_')) };
+    // A map pin or typed location has no GPS accuracy (the client sends 999); judging it as poor GPS
+    // would score missing data as suspicious. DEVICE_GPS_SIGNAL_UNAVAILABLE records the gap instead.
+    const riskInput = { latitude: lat, longitude: lon, accuracyM: locationSource === 'device_gps' ? accuracyM : 0, locationTimestamp: integrityCapturedAt, receivedAt: Date.now(), hasRealDamageDetection: aiRan && bestDetection !== null, bestDetectionConfidence: bestDetection?.confidence ?? null, duplicateCaseCount: duplicateCases.length, duplicateEvidence: records.some((r) => r.checks.duplicate?.startsWith('MATCH_')) };
     const qualityRisk = assessCitizenRisk(riskInput);
     const locationIntegrity = normalizePwaLocationIntegrity({ source: locationSource, capturedAt: integrityCapturedAt, receivedAt: now, accuracyM, confirmation: { confirmed: true, at: new Date(confirmedAt).toISOString() }, riskSignals: qualityRisk.signals });
     const risk = assessCitizenRisk({ ...riskInput, locationIntegrityStatus: locationIntegrity.status });
@@ -577,10 +587,11 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const initialAssessment = { assessmentId: `ASSESS-${randomUUID()}`, at: now, score: risk.score, level: risk.level, signals: risk.signals, explanation: risk.signals.map((s) => s.replaceAll('_', ' ').toLowerCase()), evidenceIds: claimed.refs.map((e) => e.id), version: 1, policyId: risk.policyId, policyVersion: risk.policyVersion, policyStatus: risk.policyStatus, scoreBreakdown: risk.scoreBreakdown, routingDecision: risk.action, reason: 'Initial submission assessment', locationIntegrity };
     const initialStatus = risk.action === 'NORMAL_PROCESSING' ? 'NORMAL' : risk.action === 'REQUEST_EVIDENCE' ? 'AWAITING_EVIDENCE' : 'REVIEW';
     const flagged = store.record(receivedAt, { underTechnicalReview: risk.action !== 'NORMAL_PROCESSING', fraudReview: { level: risk.level, score: risk.score, signals: risk.signals, action: risk.action, status: initialStatus, requestedEvidenceReason: initialStatus === 'AWAITING_EVIDENCE' ? 'Mohon kirim foto tambahan yang memperlihatkan kerusakan dan kondisi jalan di sekitarnya.' : null, explanation: initialAssessment.explanation, history: [] }, riskAssessments: [initialAssessment] }, 'case.risk_assessed', { ...initialAssessment, recommended_action: risk.action }, SYSTEM_ACTOR, now);
-    const withIntegrity = store.record(flagged, { locationIntegrity }, 'location.claim_recorded', { assessment_id: initialAssessment.assessmentId, assessment_version: initialAssessment.version, citizen_confirmed: true, confirmation_at: locationIntegrity.confirmation.at, coordinate_source: locationSource, client_claimed_capture_at: locationIntegrity.capturedAt, accuracy_m: Math.round(accuracyM), integrity_status: locationIntegrity.status, adapter_source: locationIntegrity.adapterSource, signal_method: locationIntegrity.signalMethod, signal_trust_level: locationIntegrity.signalTrustLevel, detector_version: locationIntegrity.detectorVersion, reason_codes: locationIntegrity.reasonCodes, warning_level: locationIntegrity.warningLevel, statement: 'Citizen confirmation and coordinates recorded; physical location not verified.' }, actor, now);
+    const withIntegrity = store.record(flagged, { locationIntegrity }, 'location.claim_recorded', { assessment_id: initialAssessment.assessmentId, assessment_version: initialAssessment.version, citizen_confirmed: true, confirmation_at: locationIntegrity.confirmation.at, coordinate_source: locationSource, client_claimed_capture_at: locationIntegrity.capturedAt, accuracy_m: Math.round(accuracyM), gps_samples_status: gpsSamplesStatus, integrity_status: locationIntegrity.status, adapter_source: locationIntegrity.adapterSource, signal_method: locationIntegrity.signalMethod, signal_trust_level: locationIntegrity.signalTrustLevel, detector_version: locationIntegrity.detectorVersion, reason_codes: locationIntegrity.reasonCodes, warning_level: locationIntegrity.warningLevel, statement: 'Citizen confirmation and coordinates recorded; physical location not verified.' }, actor, now);
     // P1 location checks are kept separate from hazard severity and the existing review action.
     // Prior reports are grouped only by the server's pseudonymous actor reference.
-    const locationHistory = store.list().filter((old) => old.id !== withIntegrity.id && old.createdBy.ref === withIntegrity.createdBy.ref)
+    // Only earlier device-GPS reports are positions; a map pin elsewhere is not travel.
+    const locationHistory = store.list().filter((old) => old.id !== withIntegrity.id && old.createdBy.ref === withIntegrity.createdBy.ref && (old.locationIntegrity?.source ?? 'device_gps') === 'device_gps')
       .map((old) => ({ lat: old.location.latE6 / 1e6, lon: old.location.lonE6 / 1e6, accuracyM: old.location.accuracyM, receivedAt: old.createdAt }))
       .sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt)).slice(-5);
     let exifDistanceM: number | null = null;
@@ -738,6 +749,8 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (!actions.includes(body.action)) return sendFail(res, 400, 'VALIDATION', 'Verification action is invalid.');
     if (typeof body.challengeId !== 'string' || typeof body.nonce !== 'string' || typeof body.assessmentId !== 'string' || !Number.isInteger(body.assessmentVersion)) return sendFail(res, 400, 'VALIDATION', 'Challenge or assessment reference is missing.');
     if (body.action === 'PROVIDE_EXPLANATION' && (typeof body.explanation !== 'string' || body.explanation.trim().length < 5 || body.explanation.length > 1000)) return sendFail(res, 400, 'VALIDATION', 'Explanation must contain 5 to 1,000 characters.');
+    // Written to the append-only log: the same neutral-wording rule as every other free text.
+    if (body.action === 'PROVIDE_EXPLANATION' && bannedWordsIn(body.explanation).length > 0) return sendFail(res, 400, 'VALIDATION', 'Please use neutral words: describe what you see, without judging anyone.');
     if (body.action === 'REQUEST_RECHECK' && (typeof body.accuracyM !== 'number' || !Number.isFinite(body.accuracyM) || body.accuracyM < 0 || body.accuracyM > 1_000_000 || typeof body.capturedAt !== 'string' || !Number.isFinite(Date.parse(body.capturedAt)))) return sendFail(res, 400, 'VALIDATION', 'Recheck location metadata is invalid.');
     const events = store.eventsFor(owned.c.id, owned.c.chainId);
     const challengeEvent = events.find((event) => event.type === 'location_integrity.challenge_issued' && (event.payload as Record<string, unknown>).challengeId === body.challengeId);
@@ -790,6 +803,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const { assessmentId, assessmentVersion, action, note } = req.body ?? {};
     const allowed = ['REQUEST_MORE_EVIDENCE', 'ACCEPT_WITH_REVIEW', 'REQUIRE_ALTERNATIVE_VERIFICATION', 'ESCALATE', 'CLOSE'];
     if (!allowed.includes(action) || typeof assessmentId !== 'string' || !Number.isInteger(assessmentVersion) || (note !== undefined && (typeof note !== 'string' || note.length > 500))) return sendFail(res, 400, 'VALIDATION', 'Reviewer action is invalid.');
+    if (typeof note === 'string' && bannedWordsIn(note).length > 0) return sendFail(res, 400, 'VALIDATION', 'Please use neutral words: describe what you see, without judging anyone.');
     const latest = integrityAssessmentFor(c);
     if (latest.assessmentId !== assessmentId || latest.assessmentVersion !== assessmentVersion) return sendFail(res, 409, 'VERSION_CONFLICT', 'The location assessment changed. Refresh this case before acting.');
     const now = new Date().toISOString();
@@ -805,6 +819,8 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (!c || !caseVisibleTo(c, actor)) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
     const { action, reasonCode, reason } = req.body ?? {};
     if (typeof reasonCode !== 'string' || !/^[A-Z_]{3,40}$/.test(reasonCode) || typeof reason !== 'string' || reason.trim().length < 10 || reason.length > 500) return sendFail(res, 400, 'VALIDATION', 'A reason code and a reason of at least 10 characters are required.');
+    // A REQUEST_EVIDENCE reason is shown to the citizen on the public tracking page.
+    if (bannedWordsIn(reason).length > 0) return sendFail(res, 400, 'VALIDATION', 'Please use neutral words: describe what you see, without judging anyone.');
     if (action === 'OVERRIDE' && !['APPROVE', 'REJECT'].includes(String(req.body?.decision))) return sendFail(res, 400, 'VALIDATION', 'An override must explicitly approve or reject.');
     const current = c.fraudReview ?? { level: 'MEDIUM' as const, score: 0, signals: [], action: 'MANUAL_REVIEW', status: 'REVIEW' as const, explanation: [], history: [] };
     // OM carries several duties, including AGENCY_HEAD, but is not automatically the case supervisor.
@@ -1130,8 +1146,13 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 400) : '';
     const banned = bannedWordsIn(note);
     if (banned.length > 0) return sendFail(res, 400, 'VALIDATION', `Please use neutral wording. Avoid: ${banned.join(', ')}. Try "needs clarification".`);
+    // The code is logged and the value goes into the flag text printed in the audit report.
+    const code = String(req.body?.code ?? 'AUDITOR_NOTE');
+    if (!/^[A-Z_]{3,40}$/.test(code)) return sendFail(res, 400, 'VALIDATION', 'Flag code must be 3-40 capital letters or underscores.');
+    const value = String(req.body?.value ?? '').slice(0, 120);
+    if (bannedWordsIn(value).length > 0) return sendFail(res, 400, 'VALIDATION', 'Please use neutral words: describe what you see, without judging anyone.');
     const now = new Date().toISOString();
-    const flag = makeFlag(String(req.body?.code ?? 'AUDITOR_NOTE'), wordingId, String(req.body?.value ?? ''), note, actor.role, now);
+    const flag = makeFlag(code, wordingId, value, note, actor.role, now);
     const next = store.record(c, { flags: [...c.flags, flag] }, 'flag.created', { code: flag.code, wording_id: wordingId, target_type: 'case', note }, actor, now);
     res.json({ success: true, data: { case: next, flag } });
   });
