@@ -35,7 +35,8 @@ export interface EvidenceRecord {
   checks: Record<string, string>;
   warnings: string[];
   privacy: { facesBlurred: number | null; platesBlurred: null; status: 'APPLIED' | 'NOT_AVAILABLE' };
-  ai: { status: 'REAL' | 'MODEL_UNAVAILABLE' | 'NOT_RUN'; modelId: string | null; device: string | null; detections: Detection[]; width: number | null; height: number | null };
+  /** `failure` says why no detection exists (service down, refused input, failed analysis); never a fake result. */
+  ai: { status: 'REAL' | 'MODEL_UNAVAILABLE' | 'NOT_RUN'; modelId: string | null; device: string | null; detections: Detection[]; width: number | null; height: number | null; failure?: { code: string; message: string } | null };
   marker: { found: boolean; pxPerMm: number | null; tiltRatio: number | null } | null;
   values: Record<string, unknown> | null;
   usedByCaseId: string | null;
@@ -373,8 +374,17 @@ export class CaptureService {
     const none = { modelId: null, device: null, detections: [], width: null, height: null };
     if (kind !== 'OVERVIEW' && kind !== 'CLOSEUP' && kind !== 'TRACE_POINT') return { status: 'NOT_RUN', ...none };
     const reply = await callInferenceBytes('/v1/cv/analyze-image', bytes, 'image/jpeg', 45_000);
-    if ('unavailable' in reply || !reply.ok) return { status: 'MODEL_UNAVAILABLE', ...none };
-    const body = reply.body as { image: { width: number; height: number }; model: { detector: { modelId: string; device: string } }; detections: { label: string; taxonomyCode: string; confidence: number; bbox: [number, number, number, number] }[] };
+    if ('unavailable' in reply) return { status: 'MODEL_UNAVAILABLE', ...none, failure: { code: 'INFERENCE_UNAVAILABLE', message: reply.message } };
+    if (!reply.ok) {
+      const detail = (reply.body as { detail?: { code?: string; message?: string } } | null)?.detail;
+      return { status: 'MODEL_UNAVAILABLE', ...none, failure: { code: detail?.code ?? `HTTP_${reply.status}`, message: detail?.message ?? 'The AI service refused this photo.' } };
+    }
+    const body = reply.body as { status?: string; failure?: { code?: string; message?: string }; image: { width: number; height: number }; model?: { detector?: { modelId: string; device: string } }; detections?: { label: string; taxonomyCode: string; confidence: number; bbox: [number, number, number, number] }[] };
+    // A 200 can still be a failed analysis (e.g. IMAGE_UNUSABLE): no detector ran, so this is not a
+    // result with zero detections. Record it as unavailable with the reason.
+    if (body.status === 'failed' || !body.model?.detector || !Array.isArray(body.detections)) {
+      return { status: 'MODEL_UNAVAILABLE', ...none, failure: { code: body.failure?.code ?? 'ANALYSIS_FAILED', message: body.failure?.message ?? 'The AI analysis did not complete.' } };
+    }
     return {
       status: 'REAL',
       modelId: body.model.detector.modelId,

@@ -47,6 +47,7 @@ import { photoGpsPosition } from '../services/photoValidation';
 import { reviewActionAllowed, type ReviewAction } from './reviewPolicy';
 import { asyncRoute } from '../http/asyncRoute';
 import { loginBadgeUrl, publicOrigin } from '../http/publicLinks';
+import { publicCoordinate } from '../../src/domain/v5/publicCoordinates';
 
 const SESSION_HOURS = 8;
 
@@ -492,7 +493,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
 
   router.get('/api/v5/public/cases', publicReadLimit, (_req, res) => {
     const now = new Date().toISOString();
-    res.json({ success: true, data: store.list().filter((c) => c.state && c.state !== 'MERGED').map((c) => ({ publicCode: c.publicCode, lat: c.location.latE6 / 1e6, lon: c.location.lonE6 / 1e6, state: c.state, repaired: c.state === 'MONITORING' || (c.state === 'CLOSED' && c.closureReason === 'MONITORING_COMPLETE'), stateLabel: V5_STATE_LABELS[c.state!].en, photoId: c.evidence.find((e) => e.kind === 'OVERVIEW' || e.kind === 'TRACE_POINT')?.id ?? null, damageClass: c.damageClass, hazard: c.hazard, ladderLevel: ladderStatus(c, now).level })) });
+    res.json({ success: true, data: store.list().filter((c) => c.state && c.state !== 'MERGED').map((c) => ({ publicCode: c.publicCode, lat: publicCoordinate(c.location.latE6), lon: publicCoordinate(c.location.lonE6), state: c.state, repaired: c.state === 'MONITORING' || (c.state === 'CLOSED' && c.closureReason === 'MONITORING_COMPLETE'), stateLabel: V5_STATE_LABELS[c.state!].en, photoId: c.evidence.find((e) => e.kind === 'OVERVIEW' || e.kind === 'TRACE_POINT')?.id ?? null, damageClass: c.damageClass, hazard: c.hazard, ladderLevel: ladderStatus(c, now).level })) });
   });
 
   // ---- Report (citizen and staff) -----------------------------------------------------------

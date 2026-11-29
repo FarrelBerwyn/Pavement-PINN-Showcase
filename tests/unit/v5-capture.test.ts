@@ -130,6 +130,51 @@ test('strict capture refuses an inference response with no privacy model and sto
   }
 });
 
+test('a failed or refused AI analysis is recorded as unavailable with its reason, never as zero detections', async () => {
+  let mode: 'FAILED_200' | 'REFUSED_422' | 'OK' = 'FAILED_200';
+  const okPrivacy = { phash: '0123456789abcdef', faces_blurred: 0, plates_blurred: null, width: 1, height: 1, jpeg_base64: Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64') };
+  const stub = createServer((req, res) => {
+    const send = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+    req.resume();
+    req.on('end', () => {
+      if (req.url?.startsWith('/v1/image/evidence')) return send(200, okPrivacy);
+      if (req.url?.startsWith('/v1/cv/analyze-image')) {
+        if (mode === 'FAILED_200') return send(200, { status: 'failed', failure: { code: 'IMAGE_UNUSABLE', message: 'Image is too small (1x1).' }, detections: [], image: { width: 1, height: 1 } });
+        if (mode === 'REFUSED_422') return send(422, { detail: { code: 'INVALID_IMAGE', message: 'Image could not be decoded.' } });
+        return send(200, { status: 'completed', image: { width: 1, height: 1 }, model: { detector: { modelId: 'rdd-test', device: 'CPU' } }, detections: [] });
+      }
+      return send(404, {});
+    });
+  });
+  await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', resolve));
+  const previousUrl = process.env.INFERENCE_URL;
+  process.env.INFERENCE_URL = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+  try {
+    // A fresh store per scenario: the stub returns one perceptual hash, which would read as a reused photo.
+    const take = async () => {
+      const service = new CaptureService(tmp());
+      const r = await service.capture({ ownerId: 'ai-owner', image: JPEG, kind: 'OVERVIEW', nonce: service.issueNonce('ai-owner', 'REPORT').nonce, gps: GPS, motionSamples: 1 });
+      assert.ok(!isCaptureFailure(r), JSON.stringify(r));
+      return isCaptureFailure(r) ? null! : r;
+    };
+    const failed = await take();
+    assert.equal(failed.ai.status, 'MODEL_UNAVAILABLE', 'a failed analysis is not a REAL result with zero detections');
+    assert.deepEqual(failed.ai.failure, { code: 'IMAGE_UNUSABLE', message: 'Image is too small (1x1).' });
+    mode = 'REFUSED_422';
+    const refused = await take();
+    assert.equal(refused.ai.status, 'MODEL_UNAVAILABLE');
+    assert.equal(refused.ai.failure?.code, 'INVALID_IMAGE');
+    mode = 'OK';
+    const real = await take();
+    assert.equal(real.ai.status, 'REAL');
+    assert.equal(real.ai.modelId, 'rdd-test');
+  } finally {
+    if (previousUrl === undefined) delete process.env.INFERENCE_URL;
+    else process.env.INFERENCE_URL = previousUrl;
+    await new Promise<void>((resolve, reject) => stub.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('inference byte timeout is reported as unavailable, never as a successful result', async () => {
   const slow = createServer((_req, _res) => { /* intentionally withhold response to exercise timeout handling */ });
   await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', resolve));
@@ -832,6 +877,20 @@ test('the price book takes decimal prices; the audit log keeps them as integer s
   const logged = apiStore.eventsFor(k.caseId, 'prod').find((e) => e.type === 'cost.submitted_compared')!;
   assert.equal(logged.payload.submitted_sen, 123456789);
   assert.equal((await call('/api/v5/public/chain/prod/verify')).body.data.ok, true);
+});
+
+test('public coordinates are rounded to 4 decimals; staff keep full precision', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'precise', 'OVERVIEW')], lat: -6.24713579, lon: 106.84719753, accuracyM: 5, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const list = (await call('/api/v5/public/cases')).body.data as { publicCode: string; lat: number; lon: number }[];
+  const mine = list.find((x) => x.publicCode === sent.body.data.publicCode)!;
+  assert.deepEqual([mine.lat, mine.lon], [-6.2471, 106.8472]);
+  for (const x of list) for (const v of [x.lat, x.lon]) assert.ok(Math.abs(v * 1e4 - Math.round(v * 1e4)) < 1e-6, `${x.publicCode}: ${v} has more than 4 decimals`);
+  const track = JSON.stringify((await call(`/api/v5/public/track/${sent.body.data.publicCode}`)).body);
+  assert.equal(/-6\.2471\d|106\.8471\d|-6247136|106847198/.test(track), false, 'the tracking page carries no precise coordinate');
+  const staff = (await call(`/api/v5/cases/${sent.body.data.caseId}`, { token: await login('ACC-COORD') })).body.data;
+  assert.deepEqual([staff.location.latE6, staff.location.lonE6], [-6247136, 106847198], 'staff see full precision');
 });
 
 test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {

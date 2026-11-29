@@ -127,3 +127,34 @@ test('lock wait capacity is bounded and returns a documented retry response, not
   assert.equal(result.body.error.code, 'IDEMPOTENCY_RETRY');
   assert.equal(result.retryAfter, '2');
 });
+
+test('a 5xx answer is not kept: the same key may retry; 2xx and 4xx answers are replayed', async () => {
+  const dir = temp();
+  const middleware = idempotency(path.join(dir, 'idempotency.json'));
+  let calls = 0;
+  const flaky = (body: Record<string, unknown>, res: { status: (n: number) => unknown }) => { calls++; if (calls === 1) { res.status(500); return { success: false, error: { code: 'INTERNAL' } }; } return { success: true, data: { attempt: calls, marker: body.marker } }; };
+  const send = (key: string, marker: string) => new Promise<{ status: number; body?: any }>((resolve) => {
+    const res: any = { statusCode: 200, headers: {}, setHeader(n: string, v: string) { this.headers[n] = v; return this; }, status(n: number) { this.statusCode = n; return this; }, json(v: unknown) { resolve({ status: this.statusCode, body: v }); return this; }, end() { resolve({ status: this.statusCode }); return this; } };
+    const req: any = { body: { marker }, get: (name: string) => name.toLowerCase() === 'idempotency-key' ? key : name.toLowerCase() === 'x-v5-session' ? 'session-a' : undefined };
+    void middleware(req, res, () => res.json(flaky(req.body, res)));
+  });
+  const first = await send('retry-after-error-key-0001', 'm');
+  assert.equal(first.status, 500);
+  const second = await send('retry-after-error-key-0001', 'm');
+  assert.equal(second.status, 200, 'the retry ran again instead of replaying the error');
+  assert.equal(second.body.data.attempt, 2);
+  const third = await send('retry-after-error-key-0001', 'm');
+  assert.deepEqual(third.body, second.body, 'the success is replayed');
+  assert.equal(calls, 2, 'and the handler did not run a third time');
+
+  let refusals = 0;
+  const refusing = (res: { status: (n: number) => unknown }) => { refusals++; res.status(400); return { success: false, error: { code: 'VALIDATION' } }; };
+  const sendBad = () => new Promise<{ status: number }>((resolve) => {
+    const res: any = { statusCode: 200, headers: {}, setHeader() { return this; }, status(n: number) { this.statusCode = n; return this; }, json() { resolve({ status: this.statusCode }); return this; }, end() { resolve({ status: this.statusCode }); return this; } };
+    const req: any = { body: { marker: 'bad' }, get: (name: string) => name.toLowerCase() === 'idempotency-key' ? 'client-error-key-00000001' : name.toLowerCase() === 'x-v5-session' ? 'session-a' : undefined };
+    void middleware(req, res, () => res.json(refusing(res)));
+  });
+  assert.equal((await sendBad()).status, 400);
+  assert.equal((await sendBad()).status, 400);
+  assert.equal(refusals, 1, 'a 4xx answer is replayed, not recomputed');
+});

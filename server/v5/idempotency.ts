@@ -105,7 +105,10 @@ export function idempotency(file: string, recover?: (correlationId: string) => {
       res.json = ((body: unknown) => {
         try { options.fault?.('BEFORE_RESPONSE_JOURNAL_COMMIT'); }
         catch { res.status(503).end(); return res; }
-        void transact((entries) => { const current = entries[scope]; if (current?.digest === digest && current.processingOwner === owner) entries[scope] = { ...current, state: 'COMPLETE', status: res.statusCode, body }; return undefined; })
+        // A server error is not an answer to keep: release the key so the same request may be retried.
+        // 2xx and 4xx answers are kept and replayed as before.
+        const failed = res.statusCode >= 500;
+        void transact((entries) => { const current = entries[scope]; if (current?.digest === digest && current.processingOwner === owner) { if (failed) delete entries[scope]; else entries[scope] = { ...current, state: 'COMPLETE', status: res.statusCode, body }; } return undefined; })
           .then(() => { options.fault?.('AFTER_RESPONSE_JOURNAL_COMMIT'); originalJson(body); })
           .catch(() => { if (!res.headersSent) res.status(503).end(); });
         return res;
