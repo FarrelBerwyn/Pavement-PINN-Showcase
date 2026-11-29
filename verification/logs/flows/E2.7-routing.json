@@ -1,0 +1,86 @@
+[
+  {
+    "case": "Jakarta Pusat",
+    "status": "PROVINSI",
+    "office": "satpel-bm-jakpus-gambir",
+    "confidence": "LOW"
+  },
+  {
+    "case": "Jakarta Utara",
+    "status": "PROVINSI",
+    "office": "satpel-bm-jakut-tanjung-priok",
+    "confidence": "LOW"
+  },
+  {
+    "case": "Jakarta Barat",
+    "status": "PROVINSI",
+    "office": "satpel-bm-jakbar-grogol-petamburan",
+    "confidence": "MEDIUM"
+  },
+  {
+    "case": "Jakarta Selatan",
+    "status": "PROVINSI",
+    "office": "satpel-bm-jaksel-kebayoran-baru",
+    "confidence": "MEDIUM"
+  },
+  {
+    "case": "Jakarta Timur",
+    "status": "PROVINSI",
+    "office": "satpel-bm-jaktim-matraman",
+    "confidence": "LOW"
+  },
+  {
+    "case": "Tol Jakarta–Cikampek (Karawang)",
+    "status": "TOL",
+    "office": "bujt-jasamarga",
+    "confidence": "HIGH",
+    "askCitizen": null,
+    "handledBy": "PT Jasa Marga (Persero) Tbk"
+  },
+  {
+    "case": "Karawang national road",
+    "status": "NASIONAL",
+    "office": "bbpjn-jabar-dki",
+    "confidence": "MEDIUM",
+    "askCitizen": null,
+    "handledBy": "Balai Besar Pelaksanaan Jalan Nasional Jawa Barat–DKI Jakarta"
+  },
+  {
+    "case": "Karawang provincial road",
+    "status": "PROVINSI",
+    "office": "dbmpr-jabar",
+    "confidence": "LOW",
+    "askCitizen": null,
+    "handledBy": "Dinas Bina Marga Provinsi Jawa Barat"
+  },
+  {
+    "case": "Karawang regency road",
+    "status": "KABUPATEN",
+    "office": "dpupr-karawang",
+    "confidence": "LOW",
+    "askCitizen": null,
+    "handledBy": "Dinas PUPR Kabupaten Karawang"
+  },
+  {
+    "case": "Outside the pilot (Semarang)",
+    "status": "UNKNOWN",
+    "office": "sp4n-lapor",
+    "confidence": "LOW",
+    "askCitizen": null,
+    "handledBy": "SP4N-LAPOR! referral"
+  },
+  {
+    "case": "Ambiguous: toll access over an arterial",
+    "status": "TOL",
+    "office": "bpjt",
+    "confidence": "MEDIUM",
+    "askCitizen": "Are you on the toll road?",
+    "handledBy": "BPJT watcher queue: toll operator not matched"
+  },
+  {
+    "case": "Ambiguous, citizen answers \"not toll\"",
+    "status": "PROVINSI",
+    "office": "dbmpr-jabar",
+    "confidence": "LOW"
+  }
+]

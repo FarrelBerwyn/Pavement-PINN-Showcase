@@ -1,0 +1,17 @@
+$ npm run audit:verify -- 03-tukar-2-baris.json --expect-key 8764360bb727128580e15eb3c2fa485ba3d5132b8dfed4eedd6e8986cf8c8a3f
+exit 1
+Keys
+  ✔ key srv-2026-01 sha256:8764360bb727128580e15eb3c2fa485ba3d5132b8dfed4eedd6e8986cf8c8a3f
+  ✔ expected key fingerprint is present
+Events
+  ✘ event log fails at seq 99 (line 98): LINK_BROKEN
+Checkpoints
+  ✘ #1 (adhoc:2026-11-29T01:42:06.188Z, events 1-194): root is not the root of the exported log prefix
+Tree head
+  ✘ tree head does not match the exported log
+
+FAILED: 3 problem(s).
+(node:73623) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:73624) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)

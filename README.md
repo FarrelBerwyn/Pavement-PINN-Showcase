@@ -42,7 +42,17 @@ python -m uvicorn app.main:app --port 8100
 ```
 
 Production on one VPS with Docker (HTTPS, audit key as a Docker secret): see
-[docs/DEPLOY_ID.md](docs/DEPLOY_ID.md) (Indonesian).
+[docs/DEPLOY_ID.md](docs/DEPLOY_ID.md) and the operator handoff
+[docs/HANDOFF_VPS_ID.md](docs/HANDOFF_VPS_ID.md) (Indonesian).
+
+| Script | What it does |
+| --- | --- |
+| `npm run verify:all` | Proves every flow: lint, typecheck, unit/integration tests, pytest, production build, three Playwright suites against `dist/server.cjs` + the real inference service, a resilience stage and a smoke test. Writes [verification/RINGKASAN.md](verification/RINGKASAN.md) and the evidence in `verification/`. |
+| `npm run smoke -- https://domain [--expect-key <sha256>]` | Post-deploy check from outside: health, reference data, signed tree head, chain, SPA, demo logins closed. |
+| `npm run bootstrap:agency -- --id … --name … --kind … --region … --authority … --jurisdiction "…" --om-name "…"` | Creates an agency and its first Operations Manager; the sign-in code is printed once (in Docker: `node dist/bootstrap-agency.cjs`). |
+| `npm run demo:audit` | Repeatable tamper-evidence demo. |
+
+The owner's click-by-click check: [docs/CEK_MANUAL_ID.md](docs/CEK_MANUAL_ID.md).
 
 Open the local URL printed by Vite. Configure optional inference or external services through the environment variables described in `.env.example`. Secrets belong on the server and must not be placed in browser variables.
 

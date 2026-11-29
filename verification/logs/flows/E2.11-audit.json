@@ -1,0 +1,21 @@
+{
+  "docId": "DOC-KRW-VWJPXW-v1",
+  "checks": {
+    "eventLogIntact": true,
+    "firstFailure": null,
+    "truncated": false,
+    "checkpointRootMatches": true,
+    "issuedEventFound": true,
+    "storedFileMatchesLog": true,
+    "caseEventsCovered": 12
+  },
+  "treeHeadSize": 195,
+  "exportOk": true,
+  "manipulations": {
+    "oneByte": 1,
+    "dropLast": 1,
+    "swap": 1,
+    "checkpoint": 1
+  },
+  "outputs": "verification/logs/tamper/*.txt"
+}

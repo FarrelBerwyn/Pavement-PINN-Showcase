@@ -1,0 +1,31 @@
+{
+  "evidenceAi": {
+    "status": "REAL",
+    "modelId": "rdd-yolov8n-v1",
+    "device": "CPU",
+    "width": 360,
+    "height": 360,
+    "detections": [
+      {
+        "label": "Lubang (pothole)",
+        "taxonomyCode": "POTHOLE",
+        "confidence": 0.3037,
+        "bbox": [
+          290.1,
+          260.4,
+          360,
+          360
+        ]
+      }
+    ]
+  },
+  "jobState": "done",
+  "detections": [
+    {
+      "taxonomyCode": "POTHOLE",
+      "confidence": 0.8774
+    }
+  ],
+  "overlaySaved": true,
+  "liveStatus": 200
+}

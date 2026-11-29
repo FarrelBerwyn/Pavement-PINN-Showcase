@@ -1,0 +1,73 @@
+{
+  "imported": {
+    "rows": 1,
+    "warnings": [],
+    "sha256": "5cc3eb8188b4813d2da455339d9870a990599900f2ed5cacd349f12f3aa29e28"
+  },
+  "todoConfirmed": "REG-003",
+  "options": [
+    {
+      "key": "HOT_MIX_PATCH",
+      "status": "COMPUTED",
+      "totalIdr": {
+        "low": 117517,
+        "mid": 119867,
+        "high": 127773
+      }
+    },
+    {
+      "key": "COLD_MIX_PATCH",
+      "status": "COMPUTED",
+      "totalIdr": {
+        "low": 462,
+        "mid": 471,
+        "high": 502
+      }
+    },
+    {
+      "key": "FAST_TRACK_CONCRETE",
+      "status": "PRICE_NOT_AVAILABLE",
+      "totalIdr": null
+    },
+    {
+      "key": "CONCRETE_K350",
+      "status": "COMPUTED",
+      "totalIdr": {
+        "low": 41612,
+        "mid": 41612,
+        "high": 43504
+      }
+    },
+    {
+      "key": "AC_WC_OVERLAY",
+      "status": "COMPUTED",
+      "totalIdr": {
+        "low": 67152,
+        "mid": 68496,
+        "high": 73013
+      }
+    }
+  ],
+  "within20": {
+    "submittedIdr": 131854.2,
+    "range": {
+      "low": 117517,
+      "mid": 119867,
+      "high": 127773
+    },
+    "differencePct": 3.2,
+    "needsClarification": false,
+    "optionKey": "HOT_MIX_PATCH"
+  },
+  "beyond20": {
+    "submittedIdr": 191659.5,
+    "range": {
+      "low": 117517,
+      "mid": 119867,
+      "high": 127773
+    },
+    "differencePct": 50,
+    "needsClarification": true,
+    "optionKey": "HOT_MIX_PATCH"
+  }
+}

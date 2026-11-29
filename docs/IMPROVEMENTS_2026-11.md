@@ -122,3 +122,47 @@ Playwright: default 6/6, v5 13/13 · CI green on every push.
 * `docker compose build` not run (no Docker on the build machine).
 * No production path to create an agency's first Operations Manager (only test workspaces).
 * Design questions listed in `docs/LAPORAN_AKHIR_ID.md` §5.
+
+## Putaran 2 (automated round 2, 2026-11-29)
+
+Following `docs/handoff/MISI_PUTARAN_2.md` (local); plain-language report in
+[docs/LAPORAN_AKHIR_ID.md](LAPORAN_AKHIR_ID.md) ("Putaran 2"); proof in
+[verification/RINGKASAN.md](../verification/RINGKASAN.md).
+
+### Owner decisions implemented
+* A size typed without a marker card is labelled **MASUKAN – tanpa kartu penanda** (PDF + UI), never
+  "PERKIRAAN AI"; stored `areaStatus` unchanged.
+* A PERMANENT plan needs a recorded cost run (Indonesian message; a client-sent estimate id does not
+  count); TEMPORARY may go without, and the PDF says "tanpa estimasi biaya".
+* `npm run bootstrap:agency` creates an agency's first OM (code printed once, HMAC only, audited,
+  refuses twice, refuses while a server holds the data; `--reissue-code` before first sign-in).
+
+### Fixed (each with a test)
+* Another agency's case is 404 everywhere; **an OM could delete another agency's case** (DELETE had no
+  visibility check).
+* Guest/team badge QR links use `PUBLIC_URL` and the base path (were built from the Host header).
+* No hash of the citizen's bearer token in the append-only log (challenge bound to the HMAC actor ref).
+* Decimal prices kept as written; audit payloads store integer sen (a decimal submitted value broke the
+  chain). Six more async v6 routes wrapped in `asyncRoute`.
+* Public coordinates rounded to 4 decimals; 5xx answers are not replayed by the idempotency journal;
+  a failed or refused AI analysis is `MODEL_UNAVAILABLE` with its reason, not zero detections.
+* Found by the new suites: the cost message is shown before the quantity check; the location-integrity
+  screens used "fraud", "pasti", "kecurangan" (also in the citizen dialog); `navigationTimeout` sat at
+  the top level of `playwright.v5.config.ts` (ignored).
+* **The Docker image could not print the audit PDF** (playwright was dev-only, no Chromium): runtime
+  dependency + `chromium` package.
+
+### New
+* `npm run verify:all` (scripts/verify/), `playwright.verify.config.ts` + `e2e-verify/` (13 API + 5
+  browser flow proofs against the production bundle and the real inference service),
+  `scripts/verify/resilience.ts`, `npm run smoke` (scripts/smoke/), `tsconfig.e2e.json`.
+* Fake-GPS scenarios through the HTTP API (10), PIN lockout over HTTP, access matrix (7 roles).
+* `docs/HANDOFF_VPS_ID.md`, `docs/CEK_MANUAL_ID.md`, complete `.env.example`.
+* Test-only rate-limit overrides `V5_WRITE_LIMIT`, `V5_PUBLIC_HEAVY_LIMIT`, `V6_PRICES_LIMIT`,
+  `V6_WRITE_LIMIT`, `V6_LOGIN_LIMIT` (production defaults unchanged).
+
+### Still open
+* `docker compose build` not run (no Docker here).
+* After a crash the single-instance lock must be removed by hand (by design, tested); with Docker's
+  restart policy that means a restart loop until an operator acts — owner decision.
+* About 45 legacy async handlers in `server/routes/*` have no try/catch.

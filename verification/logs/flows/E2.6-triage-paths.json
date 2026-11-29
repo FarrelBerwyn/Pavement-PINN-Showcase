@@ -1,0 +1,10 @@
+{
+  "pending": "CASE-48f3fff1e0057c53",
+  "hazard": "CASE-48f3fff1e0057c53",
+  "referred": "CASE-b67cf54dd4a50be5",
+  "merged": {
+    "from": "CASE-0d9ea82a23b30720",
+    "into": "CASE-b2a2798191b6b7a7"
+  },
+  "transferred": "CASE-47e0c7b9460f595b"
+}

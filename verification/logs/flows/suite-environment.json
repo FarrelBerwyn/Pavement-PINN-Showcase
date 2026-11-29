@@ -1,0 +1,11 @@
+{
+  "base": "http://127.0.0.1:5390",
+  "inference": "8100",
+  "nodeEnv": "production",
+  "demoAuth": false,
+  "at": "2026-11-29T01:42:10.257Z",
+  "karawangPoint": {
+    "lat": -6.3056,
+    "lon": 107.3006
+  }
+}

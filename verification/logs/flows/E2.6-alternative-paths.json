@@ -1,0 +1,9 @@
+{
+  "reinspectionAndReturn": "CASE-75fb991641c32f24",
+  "temporaryWithoutCost": "CASE-bcc6b04d33d21b01",
+  "steps": [
+    "REQUEST_REINSPECTION → INSPECTION_ASSIGNED",
+    "RETURN_PLAN → INSPECTION_VERIFIED",
+    "TEMPORARY plan without cost → PLAN_APPROVED"
+  ]
+}

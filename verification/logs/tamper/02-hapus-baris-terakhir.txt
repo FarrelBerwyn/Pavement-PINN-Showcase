@@ -1,0 +1,17 @@
+$ npm run audit:verify -- 02-hapus-baris-terakhir.json --expect-key 8764360bb727128580e15eb3c2fa485ba3d5132b8dfed4eedd6e8986cf8c8a3f
+exit 1
+Keys
+  ✔ key srv-2026-01 sha256:8764360bb727128580e15eb3c2fa485ba3d5132b8dfed4eedd6e8986cf8c8a3f
+  ✔ expected key fingerprint is present
+Events
+  ✔ 194 events, head 6be8e191c2ea09dd1737d47f6a24c0657cf9376f9c504f159022977e95674d65
+Checkpoints
+  ✔ #1 (adhoc:2026-11-29T01:42:06.188Z, events 1-194)
+Tree head
+  ✘ tree head does not match the exported log
+
+FAILED: 1 problem(s).
+(node:73621) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:73622) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
