@@ -133,6 +133,20 @@ test('team badge QR links use PUBLIC_URL when it is set, under the app base path
   }
 });
 
+test('[E2.4] repeated wrong PINs over HTTP lock the code: 401 then 423, and even the right PIN waits', async () => {
+  const om = await signIn(codes['ACC-COORD']);
+  const added = await call('/api/v6/team', { token: om.token, pin: TEST_PIN, body: { name: 'Staf Kunci', title: 'Petugas', role: 'FE' } });
+  const code = added.body.data.badge.code as string;
+  assert.equal((await call('/api/v6/session', { body: { code, pin: '739201' } })).status, 200, 'first sign-in sets the PIN');
+  const statuses: number[] = [];
+  for (let i = 0; i < MAX_PIN_TRIES; i++) statuses.push((await call('/api/v6/session', { body: { code, pin: '000001' } })).status);
+  assert.deepEqual(statuses.slice(0, MAX_PIN_TRIES - 1), Array(MAX_PIN_TRIES - 1).fill(401));
+  assert.equal(statuses.at(-1), 423);
+  const right = await call('/api/v6/session', { body: { code, pin: '739201' } });
+  assert.equal(right.status, 423, 'locked for a while, even with the right PIN');
+  assert.equal(right.body.error.code, 'LOCKED');
+});
+
 test('the old email and password route is gone', async () => {
   assert.equal((await fetch(`${base}/api/v5/session/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);
 });
