@@ -10,7 +10,7 @@
     "dev:status": "tsx scripts/dev/status.ts",
     "dev:check": "tsx scripts/dev/status.ts --check",
     "create-coordinator": "tsx scripts/create-coordinator.ts",
-    "build": "vite build && esbuild server/index.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build && esbuild server/index.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && esbuild scripts/bootstrap/agency.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/bootstrap-agency.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
@@ -20,6 +20,7 @@
     "test:e2e:v5": "playwright test -c playwright.v5.config.ts",
     "audit:verify": "tsx scripts/audit/verify-audit-export.ts",
     "demo:audit": "tsx scripts/demo/audit-demo.ts",
+    "bootstrap:agency": "tsx scripts/bootstrap/agency.ts",
     "reference-data:roles": "tsx scripts/reference-data/generate-roles.ts"
   },
   "dependencies": {

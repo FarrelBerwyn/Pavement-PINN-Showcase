@@ -129,22 +129,44 @@ docker compose exec app node -e "const c=require('crypto');const k=c.createPubli
 Catat sidik jari ini di tempat terpisah. Auditor memakainya untuk
 `npm run audit:verify -- <export.json> --expect-key <sidik-jari>`.
 
-## 9. Akun staf pertama — perlu tindakan pemilik
+## 9. Operations Manager pertama (sekali per instansi)
 
-Staf masuk dengan **kode + PIN** per instansi. Kode untuk anggota baru dibuat oleh Operations
-Manager dari menu "Tim & Kode". Repo saat ini hanya punya skrip yang membuat **workspace uji**
-(`scripts/v6-create-workspaces.ts`, nama "Uji …"), dan image produksi tidak berisi skrip itu.
-Untuk uji coba terbatas, skrip bisa dijalankan dari salinan kode saat aplikasi **mati**:
+Staf masuk dengan **kode + PIN**. OM pertama sebuah instansi dibuat dengan skrip `bootstrap:agency`
+(di image produksi: `dist/bootstrap-agency.cjs`). Skrip ini:
+
+- membuat instansi, wilayah kewenangannya, dan satu Operations Manager;
+- mencetak **kode masuk SEKALI** di layar (yang disimpan hanya hash-nya; PIN dibuat OM sendiri saat masuk pertama);
+- mencatat satu event `agency.bootstrapped` di rantai audit (tanpa nama orang);
+- menolak jalan kedua kali untuk instansi yang sama;
+- menolak jalan selama server memakai folder data yang sama (matikan `app` dulu).
 
 ```bash
 docker compose stop app
-docker run --rm -v "$PWD":/src -w /src node:22.14.0-bookworm-slim sh -c "npm ci --no-audit --no-fund && npx tsx scripts/v6-create-workspaces.ts ./data"
+docker compose run --rm --no-deps app node dist/bootstrap-agency.cjs --data-dir /data \
+  --id dpupr-karawang --name "Dinas PUPR Kabupaten Karawang" --kind KABUPATEN --region 3215 \
+  --authority pemkab-karawang --jurisdiction "Karawang|KABUPATEN|SK Bupati 12/2024" \
+  --om-name "Nama OM" --om-title "Kepala Seksi"
 docker compose start app
-# kode dan PIN ada di data/test-access.local.json — simpan aman, lalu hapus file itu dari server
 ```
 
-Untuk produksi sungguhan (instansi dan nama asli) perlu skrip pembuatan Operations Manager pertama;
-ini dicatat sebagai tindakan pemilik di `docs/LAPORAN_AKHIR_ID.md`.
+| Argumen | Arti |
+| --- | --- |
+| `--id` | ID instansi, huruf kecil/angka/minus (dipakai di sistem). |
+| `--name` | Nama resmi instansi. |
+| `--kind` | `NASIONAL`, `PROVINSI`, `KABUPATEN`, `KOTA`, `DESA` atau `TOL`. |
+| `--region` | Kode wilayah BPS (mis. `3215` Karawang, `3172` Jakarta Timur). |
+| `--authority` | Authority id dari data penentuan kewenangan (pisahkan koma). |
+| `--jurisdiction` | `wilayah\|status jalan\|nomor SK`, boleh diulang. Laporan di wilayah itu masuk ke instansi ini. |
+| `--om-name`, `--om-title` | Nama dan jabatan OM pertama. |
+
+Berikan kode langsung kepada OM (jangan lewat chat grup). OM membuka `https://domain/login/`, memasukkan
+kode, lalu membuat PIN. Anggota tim berikutnya dibuat OM dari menu **Tim & Kode**.
+
+Kalau kode hilang **sebelum** OM pernah masuk: `... node dist/bootstrap-agency.cjs --data-dir /data --reissue-code --id dpupr-karawang`
+(kode lama langsung tidak berlaku; tercatat di audit). Setelah OM pernah masuk, kode diperbarui dari aplikasi.
+
+Di luar Docker (komputer pengembang): `npm run bootstrap:agency -- --data-dir .data --id ...` (argumen
+sama; kalau ada yang kosong dan dijalankan di terminal, skrip menanyakannya).
 
 ## 10. Cadangan (backup)
 
