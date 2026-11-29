@@ -151,7 +151,9 @@ function measurementRows(c: V5Case): string {
 
 function costRows(c: V5Case): string {
   const run = c.costRun;
-  if (!run) return '<tr><td colspan="6">Estimasi biaya belum dihitung.</td></tr>';
+  if (!run) return c.plan?.category === 'TEMPORARY'
+    ? '<tr><td colspan="6">Rencana sementara (TEMPORARY) disetujui tanpa estimasi biaya.</td></tr>'
+    : '<tr><td colspan="6">Estimasi biaya belum dihitung.</td></tr>';
   const range = (t: { low: number; high: number } | null) => (t ? `${rupiah(t.low)} – ${rupiah(t.high)}` : '–');
   return run.lines.map((l: { id: string; item: string; idr: { low: number; high: number } | null; status: string; sourceToFetch?: string }) => `<tr><td>${esc(l.item)}</td><td class="num">${l.id === 'hotmix' ? esc(num(run.quantity.tons.mid, 3)) : '–'}</td><td>${l.id === 'hotmix' ? 'ton' : '–'}</td><td class="num">–</td><td class="num">${esc(l.idr ? range(l.idr) : 'tidak dihitung')}</td><td>${statusChip(l.status)} ${esc(l.sourceToFetch ?? '')}</td></tr>`).join('');
 }
@@ -232,7 +234,7 @@ export function buildPlaceholders(input: RenderInput, qrDataUrl: string): Record
     timeline,
     measurement_table: measurementRows(c),
     cost_table: costRows(c),
-    cost_summary: esc(run?.fairCostIdr ? `${rupiah(run.fairCostIdr.low)} – ${rupiah(run.fairCostIdr.high)} (tengah ${rupiah(run.fairCostIdr.mid)}). Indikatif: koefisien AHSP resmi belum dimuat; tidak termasuk ${run.completeness.excluded.join(', ')}.` : 'Tidak dihitung'),
+    cost_summary: esc(run?.fairCostIdr ? `${rupiah(run.fairCostIdr.low)} – ${rupiah(run.fairCostIdr.high)} (tengah ${rupiah(run.fairCostIdr.mid)}). Indikatif: koefisien AHSP resmi belum dimuat; tidak termasuk ${run.completeness.excluded.join(', ')}.` : c.plan?.category === 'TEMPORARY' ? 'Rencana sementara, tanpa estimasi biaya' : 'Tidak dihitung'),
     reported_spend: cmp ? `${esc(rupiah(cmp.reportedSpendIdr))} ${statusChip('INPUT')}` : 'Belum ada nilai yang dilaporkan',
     cost_diff_line: esc(cmp ? `Estimasi biaya wajar berbeda ${Math.abs(cmp.diffPct)}% dari nilai yang dilaporkan: ${cmp.label_id} (bukan temuan audit).` : '–'),
     contract_stage_block: contract,

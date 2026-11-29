@@ -1082,6 +1082,9 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
         const areaCm2 = Math.round(run.quantity.areaCutM2.mid * 10000);
         const thicknessMm = Math.round(run.quantity.depthRepairCm * 10);
         Object.assign(cmd, { areaCm2, thicknessMm, volumeCm3: (areaCm2 * thicknessMm) / 10, costEstimateId: run.id });
+      } else {
+        // Only a cost run recorded on this case counts as an estimate; a client-sent id does not.
+        cmd.costEstimateId = null;
       }
       cmd.pinnRunId = c.pinnRun?.status === 'COMPUTED' ? c.pinnRun.id : null;
     }

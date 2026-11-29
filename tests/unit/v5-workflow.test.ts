@@ -290,6 +290,20 @@ test('plan volume is recomputed on the server (FI-7.1)', () => {
   expectFailure(run(caseAt('INSPECTION_VERIFIED'), 'PROPOSE_PLAN', ACTORS.inspector, { ...row.cmd, volumeCm3: 150000 }), 'VALIDATION');
 });
 
+test('a PERMANENT plan needs a cost estimate; a TEMPORARY plan may go ahead without one (owner decision, round 2)', () => {
+  const row = ROWS.find((r) => r.action === 'PROPOSE_PLAN')!;
+  const { costEstimateId: _cost, ...withoutCost } = row.cmd as Record<string, unknown>;
+  const refused = run(caseAt('INSPECTION_VERIFIED'), 'PROPOSE_PLAN', ACTORS.inspector, withoutCost);
+  expectFailure(refused, 'VALIDATION');
+  if (isV5Failure(refused)) assert.match(refused.message, /wajib punya estimasi biaya/);
+  const temporary = run(caseAt('INSPECTION_VERIFIED'), 'PROPOSE_PLAN', ACTORS.inspector, { ...withoutCost, category: 'TEMPORARY', repairType: 'COLD_MIX_PATCH' });
+  assert.ok(!isV5Failure(temporary));
+  if (!isV5Failure(temporary)) assert.equal(temporary.next.plan?.costEstimateId, null);
+  const promote = ROWS.find((r) => r.action === 'PROMOTE_TO_PERMANENT')!;
+  const { costEstimateId: _c2, ...promoteWithoutCost } = promote.cmd as Record<string, unknown>;
+  expectFailure(run(caseAt('REPAIRED_TEMPORARY'), 'PROMOTE_TO_PERMANENT', ACTORS.inspector, promoteWithoutCost), 'VALIDATION');
+});
+
 test('a work checklist with a missing stage cannot be submitted', () => {
   const partial = { evidence: [ev('WORK_STAGE', 'BEFORE'), ev('WORK_STAGE', 'CUT_EDGES')] };
   expectFailure(run(caseAt('IN_PROGRESS'), 'SUBMIT_WORK_EVIDENCE', ACTORS.crew, partial), 'VALIDATION');

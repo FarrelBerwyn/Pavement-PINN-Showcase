@@ -276,6 +276,9 @@ function applyPayload(c: V5Case, cmd: V5Command, ctx: CommandContext): { patch: 
       const expected = (areaCm2 * thicknessMm) / 10;
       if (Math.abs(volumeCm3 - expected) > expected * 0.01) return fail('VALIDATION', 'Volume must equal area × thickness (within 1%).');
       const costEstimateId = (cmd.costEstimateId as string) ?? null;
+      // A permanent repair commits budget: it needs the fair-cost estimate first. A temporary patch may
+      // go ahead without one (the audit report then says so).
+      if (cmd.category === 'PERMANENT' && !isText(costEstimateId)) return fail('VALIDATION', 'Rencana perbaikan permanen wajib punya estimasi biaya. Hitung biaya wajar dulu (menu Biaya), lalu ajukan rencana.');
       const pinnRunId = (cmd.pinnRunId as string) ?? null;
       return {
         patch: {

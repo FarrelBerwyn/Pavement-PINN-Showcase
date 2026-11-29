@@ -745,6 +745,43 @@ test('malformed damage guesses are stored as not given, never logged or shown as
   assert.equal(apiStore.get(good.body.data.caseId)!.sizeBand, 'M');
 });
 
+/** A fresh citizen case taken to INSPECTION_VERIFIED through the API (no cost run yet). */
+async function verifiedInspectionCase(lat: number, lon: number) {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, `case-${lat}-${lon}`, 'OVERVIEW')], lat, lon, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const caseId = sent.body.data.caseId as string;
+  const act = async (token: string, action: string, body: Record<string, unknown> = {}) => {
+    const c = (await call(`/api/v5/cases/${caseId}`, { token })).body.data;
+    return call(`/api/v5/cases/${caseId}/transitions`, { token, body: { action, expectedVersion: c.version, ...body } });
+  };
+  const coord = await login('ACC-COORD');
+  const insp = await login('ACC-INSPECT');
+  const ok = (r: { status: number; body: any }) => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r; };
+  ok(await act(coord, 'ACCEPT', { reason: 'Photo shows road damage here.', damageClass: 'POTHOLE' }));
+  ok(await act(coord, 'ASSIGN_INSPECTION', { inspectorAccountId: 'ACC-INSPECT', dueAt: '2027-01-01T00:00:00.000Z' }));
+  const evidenceIds = [await shot(insp, 'o', 'OVERVIEW'), await shot(insp, 'm', 'MARKER_NADIR'), await shot(insp, 'r', 'DEPTH_RULER')];
+  ok(await act(insp, 'SUBMIT_INSPECTION', { verdict: 'CONFIRMED', classConfirmed: 'POTHOLE', lengthMm: 800, widthMm: 600, depthMmTyped: 70, evidenceIds }));
+  ok(await act(coord, 'VERIFY_INSPECTION', { reason: 'Measurements and photos are complete.', acknowledgeRulerMismatch: true }));
+  return { caseId, device, publicCode: sent.body.data.publicCode as string, coord, insp, act, ok };
+}
+
+test('API: a PERMANENT plan without a cost estimate is refused in Indonesian; a TEMPORARY one goes ahead and the PDF says so', async () => {
+  const k = await verifiedInspectionCase(-6.2451, 106.8451);
+  const plan = { repairType: 'HOT_MIX_FULL_DEPTH_PATCH', urgency: 'PRIORITY', rationale: 'Lubang di jalur roda.', areaCm2: 4800, thicknessMm: 50, volumeCm3: 24000 };
+  const refused = await k.act(k.insp, 'PROPOSE_PLAN', { ...plan, category: 'PERMANENT', costEstimateId: 'COST-MADE-UP' });
+  assert.equal(refused.status, 400, 'a client-sent estimate id does not count');
+  assert.match(refused.body.error.message, /wajib punya estimasi biaya/);
+  const temporary = await k.act(k.insp, 'PROPOSE_PLAN', { ...plan, category: 'TEMPORARY', repairType: 'COLD_MIX_PATCH' });
+  k.ok(temporary);
+  assert.equal(temporary.body.data.case.plan.costEstimateId, null);
+  const { buildPlaceholders } = await import('../../server/v5/documents');
+  const c = apiStore.get(k.caseId)!;
+  const values = buildPlaceholders({ docId: 'DOC-T-v1', version: 1, supersedes: null, c, events: [], evidenceHashes: [], snapshot: { chainId: 'prod', firstSeq: 1, lastSeq: 1, root: '0'.repeat(64), period: 'p', time: new Date().toISOString() }, verifyUrl: 'https://x/v/DOC-T-v1', authorityAddress: '-', authorityContact: '-' }, 'data:image/png;base64,');
+  assert.match(values.cost_table, /tanpa estimasi biaya/);
+  assert.match(values.cost_summary, /tanpa estimasi biaya/);
+});
+
 test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const evidenceId = await shot(device, 'forced-failure', 'OVERVIEW');
