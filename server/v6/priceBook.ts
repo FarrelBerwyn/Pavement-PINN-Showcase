@@ -16,6 +16,7 @@ import type { V5Actor, V5Case } from '../../src/domain/v5/model';
 import { MIN_AC_WC_CM, CREW_ASSUMPTION, compareOptions, compareSubmitted, crewPerTon, lookupPrice, nonMonotonicKSeries, validateImport, type Coefficients, type FoundPrice, type Lookup, type OptionInput, type OptionKey, type PriceRow, type PriceStatus } from '../../src/domain/v6/costV6';
 import { checkReauth } from './routes';
 import type { Workspaces } from './workspaces';
+import { asyncRoute } from '../http/asyncRoute';
 
 /** Missing tables read as empty: a price that is not loaded is "not available", never guessed. */
 const read = (name: string) => readReferenceCsv(`v6/data/prices/${name}`);
@@ -132,6 +133,12 @@ const WANTS: Record<Exclude<OptionKey, 'HOT_MIX_PATCH' | 'AC_WC_OVERLAY'>, (r: P
   FAST_TRACK_CONCRETE: (r) => /rapid setting|fast track/i.test(r.nameAsWritten),
   CONCRETE_K350: (r) => /^Beton Ready Mix(ed)?[,\s-]*K[.\s-]*350$/i.test(r.nameAsWritten.trim())
 };
+/** Rupiah (string or number, may have decimals) as integer sen for the audit log; null if not a number. */
+export const toSen = (value: unknown): number | null => {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+};
+
 const isAcWc = (r: PriceRow) => /AC Wearing|Ac\s*-\s*Wc/i.test(r.nameAsWritten);
 
 const DOC_FOR: Record<string, string> = {
@@ -291,7 +298,8 @@ export function registerPriceRoutes(router: Router, deps: Deps): PriceBook {
     if (!row) return sendFail(res, 400, 'VALIDATION', 'Pilih salah satu baris AC-WC wilayah Anda.');
     own.acWcChoice = row.id;
     book.save();
-    store.recordEntity('prices.ac_wc_chosen', { type: 'agency', id: actor.agencyId! }, { row_id: row.id, name: row.nameAsWritten, price: row.priceNormalized }, actor, new Date().toISOString());
+    // Prices may have decimals (Rp 1.273.100,50); the audit log takes integers only, so it keeps sen.
+    store.recordEntity('prices.ac_wc_chosen', { type: 'agency', id: actor.agencyId! }, { row_id: row.id, name: row.nameAsWritten, price_sen: toSen(row.priceNormalized) }, actor, new Date().toISOString());
     res.json({ success: true, data: { acWcChoice: row.id } });
   });
 
@@ -311,7 +319,7 @@ export function registerPriceRoutes(router: Router, deps: Deps): PriceBook {
     return { patch, overlay: single(costedOverlay === null ? null : costedOverlay * 12), note: `Tambal: satu angka dari model fisika. Lapis ulang setebal ${MIN_AC_WC_CM} cm: satu angka dari model fisika. Beban ${Math.round(esalYear).toLocaleString('id-ID')} ESAL/tahun, tebal aspal ${h} mm, CBR ${cbr}; tebal, CBR, dan modulus adalah asumsi sampai diukur.` };
   };
 
-  router.post('/api/v6/cases/:id/compare-options', limit, async (req, res) => {
+  router.post('/api/v6/cases/:id/compare-options', limit, asyncRoute(async (req, res) => {
     const actor = reader(req, res);
     if (!actor) return;
     const c = store.get(req.params.id);
@@ -331,7 +339,7 @@ export function registerPriceRoutes(router: Router, deps: Deps): PriceBook {
     const costComparison = { bestLabel: best?.label ?? null, ranAt: now, options, excluded: `${borrowedPriceNote(options)}Upah dan alat dihitung untuk aspal; jumlah orang dan produktivitasnya masih asumsi sampai koefisien AHSP resmi dimuat. Beton belum termasuk upah dan alat.`, regionCode: agency?.region ?? '', measure: { areaM2, depthCm } };
     const next = store.record(c, { costComparison }, 'cost.compared', { region: agency?.region ?? '', options: options.map((o) => ({ key: o.key, status: o.status, mid_idr: o.totalIdr?.mid ?? null, per_year_idr: o.costPerYearIdr?.mid ?? null })), best: best?.key ?? null }, actor, now);
     res.json({ success: true, data: next.costComparison });
-  });
+  }));
 
   // Submitted or contract value against the computed range: more than 20% goes to the auditor's list.
   router.post('/api/v6/cases/:id/submitted-value', limit, (req, res) => {
@@ -347,7 +355,7 @@ export function registerPriceRoutes(router: Router, deps: Deps): PriceBook {
     if (!chosen) return sendFail(res, 400, 'VALIDATION', 'Bandingkan opsi dulu, lalu pilih opsi yang punya harga.');
     const audit = compareSubmitted(submitted, chosen.totalIdr!);
     const now = new Date().toISOString();
-    const next = store.record(c, { costComparison: { ...comparison!, audit: { ...audit, optionKey: chosen.key } } as never }, 'cost.submitted_compared', { option: chosen.key, submitted_idr: submitted, difference_pct_x10: Math.round(audit.differencePct * 10), needs_clarification: audit.needsClarification }, actor, now);
+    const next = store.record(c, { costComparison: { ...comparison!, audit: { ...audit, optionKey: chosen.key } } as never }, 'cost.submitted_compared', { option: chosen.key, submitted_sen: toSen(submitted), difference_pct_x10: Math.round(audit.differencePct * 10), needs_clarification: audit.needsClarification }, actor, now);
     res.json({ success: true, data: next.costComparison });
   });
 

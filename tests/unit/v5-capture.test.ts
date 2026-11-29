@@ -11,6 +11,7 @@ import express from 'express';
 import { V5Store } from '../../server/v5/store';
 import { CaptureService, NONCE_TTL_MS, analyseTrace, isCaptureFailure } from '../../server/v5/capture';
 import { registerV5Routes } from '../../server/v5/routes';
+import { SYSTEM_ACTOR } from '../../src/domain/v5/stateMachine';
 import { TEST_PIN, seedOtherAgency, seedWorkspace } from '../helpers/v6Access';
 import { inclusionProof, merkleRoot, verifyInclusion } from '../../server/v5/merkle';
 import { bannedWordsIn } from '../../src/domain/v5/wording';
@@ -809,6 +810,30 @@ test("another agency's case answers 404 everywhere, as if it did not exist, and 
   assert.equal((await call(`/api/v5/cases/${k.caseId}`, { token: k.coord })).status, 200);
 });
 
+test('the price book takes decimal prices; the audit log keeps them as integer sen', async () => {
+  const om = await login('ACC-COORD');
+  const header = 'region_code,region_name,item_group,item_name_as_written,unit_as_written,price_idr,valid_year,source_doc';
+  const csv = `${header}\n31,Instansi Uji,asphalt,Aspal Beton AC Wearing Course Uji,Ton,1273100.55,2026,HSPK Uji (data uji)`;
+  const imported = await call('/api/v6/prices/import', { token: om, body: { csv, fileName: 'desimal.csv' } });
+  assert.equal(imported.status, 200, JSON.stringify(imported.body));
+  const prices = (await call('/api/v6/prices', { token: om })).body.data;
+  const row = (prices.acWcRows as { id: string; price: string }[]).find((r) => r.price === '1273100.55');
+  assert.ok(row, 'the decimal price is kept as written');
+  assert.equal((await call('/api/v6/prices/ac-wc-choice', { token: om, body: { rowId: row.id } })).status, 200);
+  const chosen = apiStore.chain.events('prod').filter((e) => e.type === 'prices.ac_wc_chosen').at(-1)!;
+  assert.equal(chosen.payload.price_sen, 127310055);
+
+  // A submitted value with decimals no longer breaks the integer-only log (it used to answer 500).
+  const k = await verifiedInspectionCase(-6.2481, 106.8481);
+  const options = [{ key: 'HOT_MIX_PATCH', totalIdr: { low: 1_000_000, mid: 1_200_000, high: 1_500_000 } }];
+  apiStore.record(apiStore.get(k.caseId)!, { costComparison: { bestLabel: null, ranAt: new Date().toISOString(), options } as never }, 'cost.compared', { region: '31', options: [], best: null }, SYSTEM_ACTOR, new Date().toISOString());
+  const submitted = await call(`/api/v6/cases/${k.caseId}/submitted-value`, { token: om, body: { optionKey: 'HOT_MIX_PATCH', submittedIdr: 1234567.89 } });
+  assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+  const logged = apiStore.eventsFor(k.caseId, 'prod').find((e) => e.type === 'cost.submitted_compared')!;
+  assert.equal(logged.payload.submitted_sen, 123456789);
+  assert.equal((await call('/api/v5/public/chain/prod/verify')).body.data.ok, true);
+});
+
 test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const evidenceId = await shot(device, 'forced-failure', 'OVERVIEW');
@@ -879,6 +904,12 @@ test('active PINN location workflow binds citizen challenges, rechecks and revie
   const caseId = submitted.body.data.caseId as string;
 
   const challenge = await call(`/api/v5/cases/${caseId}/location-integrity/challenge`, { token: device, body: { purpose: 'INITIAL' }, idempotencyKey: 'locationChallengeKey_20261126' });
+  // The permanent log carries no hash of the citizen's bearer token, only the HMAC actor reference.
+  const tokenHash = createHash('sha256').update(device).digest('hex');
+  const issuedEvent = apiStore.eventsFor(caseId, 'prod').filter((e) => e.type === 'location_integrity.challenge_issued').at(-1)!;
+  assert.equal('sessionHash' in issuedEvent.payload, false);
+  assert.equal(JSON.stringify(apiStore.eventsFor(caseId, 'prod')).includes(tokenHash), false, 'no token hash anywhere in the case events');
+  assert.equal(issuedEvent.actor.ref, apiStore.get(caseId)!.createdBy.ref);
   assert.equal(challenge.status, 200, JSON.stringify(challenge.body));
   const initial = challenge.body.data.assessment as { assessmentId: string; assessmentVersion: number; status: string; source: string };
   assert.equal(initial.status, 'SIGNAL_UNAVAILABLE', 'browser cannot supply Android mock-provider evidence');

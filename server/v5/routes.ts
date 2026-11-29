@@ -738,15 +738,16 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
       quality, freshness
     };
   };
-  const ownedCitizenCase = (req: Request, res: Response): { actor: V5Actor; c: V5Case; sessionHash: string } | null => {
+  const ownedCitizenCase = (req: Request, res: Response): { actor: V5Actor; c: V5Case; ref: string } | null => {
     const actor = actorOf(req);
     if (!actor) { sendFail(res, 401, 'UNAUTHENTICATED', 'Your session has expired. Sign in again.'); return null; }
     if (actor.kind !== 'DEVICE') { sendFail(res, 403, 'FORBIDDEN', 'This action requires the citizen session that created the report.'); return null; }
     const c = store.get(req.params.id);
     const ref = store.chain.actorRef(actor.kind, actor.accountId);
     if (!c || c.createdBy.ref !== ref) { sendFail(res, 404, 'NOT_FOUND', 'Case not found.'); return null; }
-    const token = req.get('x-v5-session') ?? '';
-    return { actor, c, sessionHash: createHash('sha256').update(token).digest('hex') };
+    // No hash of the bearer token goes into the append-only log: the challenge is bound to the
+    // citizen's existing HMAC actor reference, which every event already carries as actor.ref.
+    return { actor, c, ref };
   };
 
   router.post('/api/v5/cases/:id/location-integrity/challenge', writeLimit, locationIntegrityIdempotency, (req, res) => {
@@ -767,7 +768,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const challengeId = randomUUID();
     const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
     store.record(currentCase, {}, 'location_integrity.challenge_issued', {
-      challengeId, nonceHash: createHash('sha256').update(nonce).digest('hex'), sessionHash: owned.sessionHash,
+      challengeId, nonceHash: createHash('sha256').update(nonce).digest('hex'),
       caseId: owned.c.id, assessmentId: assessment.assessmentId, assessmentVersion: assessment.assessmentVersion,
       purpose, issuedAt: new Date().toISOString(), expiresAt
     }, owned.actor, new Date().toISOString());
@@ -792,7 +793,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const nonceHash = createHash('sha256').update(body.nonce).digest();
     const expectedHash = Buffer.from(String(challenge.nonceHash ?? ''), 'hex');
     const latest = integrityAssessmentFor(owned.c);
-    if (expectedHash.length !== nonceHash.length || !timingSafeEqual(expectedHash, nonceHash) || challenge.sessionHash !== owned.sessionHash || challenge.caseId !== owned.c.id || challenge.assessmentId !== body.assessmentId || challenge.assessmentVersion !== body.assessmentVersion || latest.assessmentId !== body.assessmentId || latest.assessmentVersion !== body.assessmentVersion) return sendFail(res, 409, 'CHALLENGE_BINDING_MISMATCH', 'Challenge is not bound to this session and current assessment.');
+    if (expectedHash.length !== nonceHash.length || !timingSafeEqual(expectedHash, nonceHash) || challengeEvent.actor.ref !== owned.ref || challenge.caseId !== owned.c.id || challenge.assessmentId !== body.assessmentId || challenge.assessmentVersion !== body.assessmentVersion || latest.assessmentId !== body.assessmentId || latest.assessmentVersion !== body.assessmentVersion) return sendFail(res, 409, 'CHALLENGE_BINDING_MISMATCH', 'Challenge is not bound to this session and current assessment.');
     if (typeof challenge.expiresAt !== 'string' || Date.parse(challenge.expiresAt) <= Date.now()) return sendFail(res, 410, 'CHALLENGE_EXPIRED', 'Verification challenge has expired. Request a new check.');
     if (events.some((event) => (event.type === 'location_integrity.response_recorded' || event.type === 'location_integrity.recheck_completed') && (event.payload as Record<string, unknown>).challengeId === body.challengeId)) return sendFail(res, 409, 'CHALLENGE_REPLAYED', 'This verification challenge has already been used.');
     const now = new Date().toISOString();

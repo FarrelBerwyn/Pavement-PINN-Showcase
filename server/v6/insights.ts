@@ -19,6 +19,7 @@ import { V5_STATE_LABELS, type V5Actor, type V5Case } from '../../src/domain/v5/
 import type { V5Store } from '../v5/store';
 import type { CaptureService } from '../v5/capture';
 import type { Workspaces } from './workspaces';
+import { asyncRoute } from '../http/asyncRoute';
 
 export type AiStatus = 'REAL' | 'NOT_MEASURED' | 'NO_DATA';
 
@@ -398,7 +399,7 @@ export function registerV6Insights(router: Router, deps: Deps): void {
 
   const firstResponse = (c: V5Case) => store.eventsFor(c.id, c.chainId).find((e) => e.type === 'case.accepted' || e.type === 'inspection.assigned')?.server_received_at ?? null;
 
-  router.get('/api/v6/today', async (req, res) => {
+  router.get('/api/v6/today', asyncRoute(async (req, res) => {
     const actor = staff(req, res);
     if (!actor) return;
     const now = new Date().toISOString();
@@ -410,7 +411,7 @@ export function registerV6Insights(router: Router, deps: Deps): void {
     const weather = anchor ? await weatherFor(anchor.location.latE6 / 1e6, anchor.location.lonE6 / 1e6) : null;
     const rain = weather ? { heavyDays: weather.heavyDays, openHoles: holes.length, days: weather.forecast.filter((d) => d.mm >= 20).map((d) => d.date), source: weather.source } : null;
     res.json({ success: true, data: { numbers, actions: briefingActions(cases, agency?.slaDays ?? 7, rain, now), briefing: briefingLines(numbers, rain), rain, briefingSource: 'Disusun otomatis dari angka kasus', holes: rain?.heavyDays ? holes.slice(0, 8).map((c) => ({ id: c.id, publicCode: c.publicCode, place: PLACE(c) })) : [] } });
-  });
+  }));
 
   router.get('/api/v6/monitor', (req, res) => {
     const actor = staff(req, res);
@@ -468,7 +469,7 @@ export function registerV6Insights(router: Router, deps: Deps): void {
     return c;
   };
 
-  router.get('/api/v6/cases/:id/ai', async (req, res) => {
+  router.get('/api/v6/cases/:id/ai', asyncRoute(async (req, res) => {
     const actor = staff(req, res);
     if (!actor) return;
     const c = ownCase(req, res, actor);
@@ -476,10 +477,10 @@ export function registerV6Insights(router: Router, deps: Deps): void {
     if (actor.onlyCaseId) return sendFail(res, 403, 'FORBIDDEN', 'Peran Anda tidak bisa membuka ini.');
     const weather = await weatherFor(c.location.latE6 / 1e6, c.location.lonE6 / 1e6);
     res.json({ success: true, data: caseFindings(c, deps, weather, new Date().toISOString()) });
-  });
+  }));
 
   // A person decides. This only writes down what they said: it never touches the case state.
-  router.post('/api/v6/cases/:id/ai/decisions', writeLimit, async (req, res) => {
+  router.post('/api/v6/cases/:id/ai/decisions', writeLimit, asyncRoute(async (req, res) => {
     const actor = staff(req, res);
     if (!actor) return;
     if (actor.v6Role !== 'OM' && actor.v6Role !== 'FE') return sendFail(res, 403, 'FORBIDDEN', 'Peran Anda tidak bisa memutuskan ini.');
@@ -496,10 +497,10 @@ export function registerV6Insights(router: Router, deps: Deps): void {
     decisions.add(row);
     store.recordEntity('ai.suggestion_decided', { type: 'case', id: c.id }, { suggestion_id: row.id, feature: row.feature, decision }, actor, at);
     res.json({ success: true, data: row });
-  });
+  }));
 
   // Copilot draft: the model writes words, the code fills the numbers (§3 feature 12).
-  router.post('/api/v6/cases/:id/ai/draft', writeLimit, async (req, res) => {
+  router.post('/api/v6/cases/:id/ai/draft', writeLimit, asyncRoute(async (req, res) => {
     const actor = staff(req, res);
     if (!actor) return;
     if (actor.v6Role !== 'OM' && actor.v6Role !== 'FE') return sendFail(res, 403, 'FORBIDDEN', 'Peran Anda tidak bisa memakai ini.');
@@ -514,7 +515,7 @@ export function registerV6Insights(router: Router, deps: Deps): void {
     const text = typeof body.text === 'string' ? body.text : typeof body.draft === 'string' ? body.draft : null;
     if (!text) return sendFail(res, 503, 'MODEL_UNAVAILABLE', 'Layanan penulisan belum tersedia. Coba lagi.');
     res.json({ success: true, data: { text, source: body.source ?? 'TEMPLAT', label: 'Disusun AI, perlu persetujuan' } });
-  });
+  }));
 
   router.get('/api/v6/cases/:id/duplicates', (req, res) => {
     const actor = staff(req, res);
@@ -535,7 +536,7 @@ export function registerV6Insights(router: Router, deps: Deps): void {
   });
 
   // Today's briefing in words from the local model. Numbers stay with the code (§3 feature 12).
-  router.post('/api/v6/today/ai-briefing', writeLimit, async (req, res) => {
+  router.post('/api/v6/today/ai-briefing', writeLimit, asyncRoute(async (req, res) => {
     const actor = staff(req, res);
     if (!actor) return;
     if (actor.onlyCaseId) return sendFail(res, 403, 'FORBIDDEN', 'Peran Anda tidak bisa memakai ini.');
@@ -544,7 +545,7 @@ export function registerV6Insights(router: Router, deps: Deps): void {
     const body = ('unavailable' in reply || !reply.ok ? {} : reply.body) as { text?: string; source?: string };
     if (!body.text) return sendFail(res, 503, 'MODEL_UNAVAILABLE', 'Layanan penulisan belum tersedia. Coba lagi.');
     res.json({ success: true, data: { text: body.text, source: body.source, label: body.source === 'SLM' ? 'Saran disusun AI, perlu dibaca ulang' : 'Dari templat. Model AI belum memberi saran yang lolos pemeriksaan.' } });
-  });
+  }));
 
   // Staff discussion on a case. Neutral words only, like everything else in the record.
   router.post('/api/v6/cases/:id/notes', writeLimit, (req, res) => {
