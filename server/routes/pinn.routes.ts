@@ -4,6 +4,7 @@ import { actorFrom } from "../auth/actor";
 import { rateLimit } from "../middleware/rateLimit";
 import { callInference, type InferenceReply } from "../services/inferenceClient";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
+import { asyncRoute } from "../http/asyncRoute";
 
 export const ENGINE_ASSESS_PATH = "/api/engine/assess";
 export const ENGINE_HEALTH_PATH = "/api/engine/health";
@@ -43,23 +44,23 @@ export function registerPinnRoutes(router: Router, runtime: WorkflowRuntime): vo
     res.status(410).json({ success: false, error: { code: "GONE", message: `Retired: the rule-based engine is replaced by POST ${ENGINE_ASSESS_PATH}.` } });
   });
 
-  router.get(ENGINE_HEALTH_PATH, async (_req: Request, res: Response) => {
+  router.get(ENGINE_HEALTH_PATH, asyncRoute(async (_req: Request, res: Response) => {
     relay(res, await callInference("GET", "/v1/health"));
-  });
+  }));
 
   // Field Engineer only, like What-If (D-032); the Python service validates ranges (422).
-  router.post(ENGINE_ASSESS_PATH, assessLimit, async (req: Request, res: Response) => {
+  router.post(ENGINE_ASSESS_PATH, assessLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return res.status(401).json({ success: false, error: { code: "UNAUTHENTICATED", message: "Structural assessment requires an engineer session." } });
     if (actor.role !== "FIELD_ENGINEER") return res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Structural assessment is limited to field engineers." } });
     relay(res, await callInference("POST", "/v1/assess", req.body ?? {}));
-  });
+  }));
 
   // One structural decision (damage -> modulus, traffic with ODOL, seasonal life, overlay and
   // reconstruction options) for field officers and coordinators.
   const decideLimit = rateLimit("engine-decide", 30, 60_000, (req) => actorFrom(req, runtime)?.id ?? null);
-  router.post(ENGINE_DECIDE_PATH, decideLimit, async (req: Request, res: Response) => {
+  router.post(ENGINE_DECIDE_PATH, decideLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return res.status(401).json({ success: false, error: { code: "UNAUTHENTICATED", message: "Sign in as staff." } });
@@ -67,9 +68,9 @@ export function registerPinnRoutes(router: Router, runtime: WorkflowRuntime): vo
       return res.status(403).json({ success: false, error: { code: "FORBIDDEN", message: "Structural decisions are for field officers and coordinators." } });
     }
     relay(res, await callInference("POST", "/v1/decide", req.body ?? {}));
-  });
+  }));
 
-  router.get(ENGINE_VEHICLES_PATH, async (_req: Request, res: Response) => {
+  router.get(ENGINE_VEHICLES_PATH, asyncRoute(async (_req: Request, res: Response) => {
     relay(res, await callInference("GET", "/v1/decide/vehicle-classes"));
-  });
+  }));
 }

@@ -4,6 +4,7 @@ import { actorFrom } from "../auth/actor";
 import { UA } from "../services/authorityResolver";
 import { weatherAt } from "../services/weather";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
+import { asyncRoute } from "../http/asyncRoute";
 
 /**
  * "Rute Aman": place search (Nominatim) and route alternatives (OSRM public server), both
@@ -35,7 +36,7 @@ function thin(line: Array<[number, number]>, max = 400): Array<[number, number]>
 export function registerCitizenRoutes(router: Router, runtime: WorkflowRuntime): void {
   const limit = rateLimit("safe-route", 30, 60_000, (req) => actorFrom(req, runtime)?.id ?? null);
 
-  router.get("/api/route/geocode", limit, async (req: Request, res: Response) => {
+  router.get("/api/route/geocode", limit, asyncRoute(async (req: Request, res: Response) => {
     if (!actorFrom(req, runtime)) return fail(res, 401, "UNAUTHENTICATED", "Masuk untuk memakai Rute Aman.");
     const q = String(req.query.q ?? "").trim().slice(0, 120);
     if (q.length < 3) return fail(res, 422, "VALIDATION", "Ketik minimal 3 huruf.");
@@ -45,10 +46,10 @@ export function registerCitizenRoutes(router: Router, runtime: WorkflowRuntime):
     } catch {
       fail(res, 503, "GEOCODER_UNAVAILABLE", "Pencarian alamat sedang tidak tersedia. Coba lagi.");
     }
-  });
+  }));
 
   // Rainfall for PINN (wet months) and the coordinator's rain warning; any signed-in role.
-  router.get("/api/weather", limit, async (req: Request, res: Response) => {
+  router.get("/api/weather", limit, asyncRoute(async (req: Request, res: Response) => {
     if (!actorFrom(req, runtime)) return fail(res, 401, "UNAUTHENTICATED", "Masuk untuk melihat data cuaca.");
     const at = coord(req.query.at);
     if (!at) return fail(res, 422, "VALIDATION", "Parameter at=lat,lng wajib.");
@@ -57,9 +58,9 @@ export function registerCitizenRoutes(router: Router, runtime: WorkflowRuntime):
     } catch {
       fail(res, 503, "WEATHER_UNAVAILABLE", "Data cuaca Open-Meteo sedang tidak tersedia.");
     }
-  });
+  }));
 
-  router.get("/api/route/alternatives", limit, async (req: Request, res: Response) => {
+  router.get("/api/route/alternatives", limit, asyncRoute(async (req: Request, res: Response) => {
     if (!actorFrom(req, runtime)) return fail(res, 401, "UNAUTHENTICATED", "Masuk untuk memakai Rute Aman.");
     const from = coord(req.query.from);
     const to = coord(req.query.to);
@@ -76,5 +77,5 @@ export function registerCitizenRoutes(router: Router, runtime: WorkflowRuntime):
     } catch {
       fail(res, 503, "ROUTER_UNAVAILABLE", "Layanan rute sedang tidak tersedia. Coba lagi.");
     }
-  });
+  }));
 }

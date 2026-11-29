@@ -2,13 +2,14 @@ import type { Request, Response, Router } from "express";
 import { WORKFLOW_API_PATHS } from "../../src/types";
 import { callInference, type InferenceReply } from "../services/inferenceClient";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
+import { asyncRoute } from "../http/asyncRoute";
 
 /**
  * GET /api/system-health — which parts of the system are actually live, by component.
  * States are reported as found, never upgraded: a demo or missing component says so.
  */
 export function registerSystemRoutes(router: Router, runtime: WorkflowRuntime): void {
-  router.get(WORKFLOW_API_PATHS.systemHealth, async (_req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.systemHealth, asyncRoute(async (_req: Request, res: Response) => {
     const [cvReply, engineReply] = await Promise.all([callInference("GET", "/v1/cv/health"), callInference("GET", "/v1/health")]);
     const live = (reply: InferenceReply) => ("unavailable" in reply ? { status: "UNAVAILABLE", detail: reply.message } : { status: reply.ok ? "OK" : "ERROR", detail: reply.body });
     const cvHealth = live(cvReply);
@@ -41,5 +42,5 @@ export function registerSystemRoutes(router: Router, runtime: WorkflowRuntime): 
         screening: { status: runtime.demoAuthEnabled ? "DEMO" : "REAL", detail: "Only a server-verified OpenVINO result can pass screening; everything else goes to human review." }
       }
     });
-  });
+  }));
 }

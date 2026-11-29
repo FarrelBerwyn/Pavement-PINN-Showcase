@@ -166,4 +166,5 @@ Following `docs/handoff/MISI_PUTARAN_2.md` (local); plain-language report in
 * After a crash the single-instance lock must be removed by hand (by design, tested); with Docker's
   restart policy that means a restart loop until an operator acts — owner decision. *(Resolved in
   Putaran 3: proven-stale locks recover automatically.)*
-* About 45 legacy async handlers in `server/routes/*` have no try/catch.
+* About 45 legacy async handlers in `server/routes/*` have no try/catch. *(Resolved in Putaran 3: all
+  71 wrapped in `asyncRoute`, plus a global JSON error handler.)*

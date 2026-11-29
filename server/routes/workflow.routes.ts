@@ -35,6 +35,7 @@ import { AccountError, toProfile, type AccountProfile } from "../repositories/ac
 import { segmentById } from "../services/segments";
 import { assessSegment, snapshotOf } from "../../src/domain/intelligence/assessment";
 import { personOf } from "../../src/domain/identity/people";
+import { asyncRoute } from "../http/asyncRoute";
 
 /**
  * Workflow API (docs/api/WORKFLOW_API.md). The server decides the actor from its own
@@ -265,7 +266,7 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
   });
 
   // --- Reports --------------------------------------------------------------------
-  router.get(WORKFLOW_API_PATHS.reports, async (req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.reports, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     const { limit, offset } = parsePaging(req);
@@ -274,9 +275,9 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const segmentId = typeof req.query.segmentId === "string" ? req.query.segmentId : null;
     const all = (await service.listCases()).filter((c) => (!state || c.state === state) && (!segmentId || c.segmentId === segmentId));
     res.json({ success: true, total: all.length, limit, offset, items: all.slice(offset, offset + limit).map((c) => viewFor(c, actor)) });
-  });
+  }));
 
-  router.get(WORKFLOW_API_PATHS.report, async (req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.report, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     const c = await service.getCase(req.params.id);
@@ -286,7 +287,7 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const view = viewFor(c, actor) as ReturnType<typeof viewFor> & { isMine?: boolean };
     if (claim && c.claimTokenHash && hashClaimToken(claim) === c.claimTokenHash) view.isMine = true;
     res.json({ success: true, report: view });
-  });
+  }));
 
   const submitHandler = async (req: Request, res: Response) => {
     await runtime.ready;
@@ -341,11 +342,11 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     }
     sendResult(res, result, actor, 201);
   };
-  router.post(WORKFLOW_API_PATHS.reports, submitLimit, submitHandler);
+  router.post(WORKFLOW_API_PATHS.reports, submitLimit, asyncRoute(submitHandler));
   // Spec path (Lampiran L): same handler and limits.
-  router.post(SPEC_PATHS.reports, submitLimit, submitHandler);
+  router.post(SPEC_PATHS.reports, submitLimit, asyncRoute(submitHandler));
 
-  router.post(WORKFLOW_API_PATHS.transitions, writeLimit, async (req: Request, res: Response) => {
+  router.post(WORKFLOW_API_PATHS.transitions, writeLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "No valid session.");
@@ -406,9 +407,9 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
       }
     }
     sendResult(res, await service.transition(req.params.id, command, actor, expectedVersion), actor);
-  });
+  }));
 
-  router.patch(WORKFLOW_API_PATHS.content, writeLimit, async (req: Request, res: Response) => {
+  router.patch(WORKFLOW_API_PATHS.content, writeLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "No valid session.");
@@ -422,10 +423,10 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
       if (photo.ok === false) return sendError(res, "VALIDATION", (photo as { message: string }).message);
     }
     sendResult(res, await service.editContent(req.params.id, patch, actor, expectedVersion), actor);
-  });
+  }));
 
   // --- Staff-only reads -----------------------------------------------------------
-  router.get(WORKFLOW_API_PATHS.audit, async (req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.audit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "No valid session.");
@@ -433,7 +434,7 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const { limit, offset } = parsePaging(req);
     const entityId = typeof req.query.entityId === "string" ? req.query.entityId : undefined;
     res.json({ success: true, ...(await service.listAudit({ entityId, limit, offset })), limit, offset });
-  });
+  }));
 
   // Real comments: anyone signed in may read public comments and write one; staff may write
   // staff-only notes. The shown name is decided here, never by the request.
@@ -447,13 +448,13 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const fixture = USER_ACCOUNTS.find((a) => a.id === actor.id);
     return fixture ? fixture.name : "Warga";
   };
-  router.get(WORKFLOW_API_PATHS.comments, async (req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.comments, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     const items = await service.listComments(req.params.id, isOfficial(actor));
     res.json({ success: true, items });
-  });
-  router.post(WORKFLOW_API_PATHS.comments, commentLimit, async (req: Request, res: Response) => {
+  }));
+  router.post(WORKFLOW_API_PATHS.comments, commentLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor || actor.role === "SYSTEM" || actor.kind === "ANONYMOUS") return sendError(res, "UNAUTHENTICATED", "Masuk dulu untuk berkomentar.");
@@ -465,10 +466,10 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
       return sendError(res, failure.code, failure.message);
     }
     res.status(201).json({ success: true, comment: result.value });
-  });
+  }));
 
   // The signed-in citizen's recognition, computed from their real reports.
-  router.get("/api/me/impact", async (req: Request, res: Response) => {
+  router.get("/api/me/impact", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "Masuk dulu.");
@@ -489,19 +490,19 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
       projectVerifiedAt: (await service.listRecords("projects")).filter((p) => p.by === actor.id && p.verifiedAt).map((p) => String(p.verifiedAt))
     }, questConfig.dailyXpCap);
     res.json({ success: true, impact: { ...impact, quests: q.items, xp: q.xp, dailyXpCap: questConfig.dailyXpCap } });
-  });
+  }));
 
   // SPEC M8: e-certificate "Relawan Pengawal Jalan" from level 4, verifiable by QR without personal data.
   const certCode = (id: string) => runtime.signer.mac(`cert:${id}`).slice(0, 12).toUpperCase();
-  router.get("/api/me/certificate", async (req: Request, res: Response) => {
+  router.get("/api/me/certificate", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "Masuk dulu.");
     const impact = citizenImpact(await service.listCases(), actor.id);
     if (impact.level.index < 3) return sendError(res, "FORBIDDEN", "Sertifikat tersedia mulai level Mitra Jalan.");
     res.json({ success: true, code: certCode(actor.id), level: impact.level.name, verified: impact.verified, repaired: impact.repaired, areaM2: impact.repairedAreaM2 });
-  });
-  router.get("/api/public/certificate/:code", async (req: Request, res: Response) => {
+  }));
+  router.get("/api/public/certificate/:code", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const code = String(req.params.code).toUpperCase();
     const cases = await service.listCases();
@@ -509,14 +510,14 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const id = ids.find((x) => certCode(x) === code);
     const impact = id ? citizenImpact(cases, id) : null;
     res.json({ success: true, valid: !!impact && impact.level.index >= 3, level: impact?.level.name ?? null, verifiedReports: impact?.verified ?? null });
-  });
+  }));
 
   router.get("/api/materials", (_req: Request, res: Response) => {
     res.json({ success: true, ...MATERIAL_CATALOGUE });
   });
 
   // SPEC M2.2: real repair life per spot / road segment, from recorded events only.
-  router.get("/api/roads/repairs", async (req: Request, res: Response) => {
+  router.get("/api/roads/repairs", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const segmentId = typeof req.query.segment === "string" ? req.query.segment : null;
     const all = repairLives(await service.listCases(), await service.listRepairConfirmations());
@@ -532,10 +533,10 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
       recurrence6m: recurrence(lives, 6),
       label: "TERUKUR (dari peristiwa tercatat)"
     });
-  });
+  }));
 
   // SPEC M2.3: open 1/3/6-month questions for this device/account (reporter, or within 300 m).
-  router.get("/api/me/confirmations", async (req: Request, res: Response) => {
+  router.get("/api/me/confirmations", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "Masuk dulu.");
@@ -543,9 +544,9 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const near = Number.isFinite(lat) && Number.isFinite(lng) ? ([lat, lng] as [number, number]) : null;
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, items: dueConfirmations(await service.listCases(), await service.listRepairConfirmations(), actor.id, Date.now(), near) });
-  });
+  }));
 
-  router.post("/api/workflow/reports/:id/repair-confirmations", writeLimit, async (req: Request, res: Response) => {
+  router.post("/api/workflow/reports/:id/repair-confirmations", writeLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "Masuk dulu.");
@@ -566,10 +567,10 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const r = await service.addRepairConfirmation({ caseId: req.params.id, by: actor.id, milestone: milestone as 1 | 3 | 6, result, photoUrl });
     if (r.ok === false) return sendError(res, r.code === "NOT_FOUND" ? "NOT_FOUND" : "VALIDATION", r.message);
     res.status(201).json({ success: true, confirmation: { ...r.value, by: undefined } });
-  });
+  }));
 
   // SPEC M3.4: "Saya juga melihat ini" — one per account, optional photo, stored on the server.
-  router.post("/api/workflow/reports/:id/witness", writeLimit, async (req: Request, res: Response) => {
+  router.post("/api/workflow/reports/:id/witness", writeLimit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "Masuk dulu.");
@@ -582,24 +583,24 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
     const r = await service.addWitness({ caseId: req.params.id, by: actor.id, photoUrl });
     if (r.ok === false) return sendError(res, r.code === "NOT_FOUND" ? "NOT_FOUND" : r.code === "STORAGE" ? "STORAGE" : "VALIDATION", r.message);
     res.status(201).json({ success: true, count: r.value.count });
-  });
+  }));
 
-  router.get("/api/me/witnessed", async (req: Request, res: Response) => {
+  router.get("/api/me/witnessed", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return sendError(res, "UNAUTHENTICATED", "Masuk dulu.");
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, items: await service.witnessedBy(actor.id) });
-  });
+  }));
 
   // SPEC M3.5: Rapor Instansi. Staff see every agency; the public only agencies with n >= 10.
-  router.get("/api/agencies/report-card", async (req: Request, res: Response) => {
+  router.get("/api/agencies/report-card", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const cards = reportCards(await service.listCases(), await service.listRepairConfirmations());
     const staff = isOfficial(actorFrom(req, runtime));
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, items: staff ? cards : cards.filter((c) => c.publishable) });
-  });
+  }));
 
   router.get("/api/agencies", (_req: Request, res: Response) => {
     res.json({ success: true, items: AGENCIES, attribution: "Penentuan instansi memakai data © OpenStreetMap contributors (ODbL)." });

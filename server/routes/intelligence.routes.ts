@@ -9,6 +9,7 @@ import { rateLimit } from "../middleware/rateLimit";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
 import { actorFrom } from "../auth/actor";
 import { ALL_SEGMENTS, segmentById } from "../services/segments";
+import { asyncRoute } from "../http/asyncRoute";
 
 
 export const ASSESSMENT_PATH = "/api/road-segments/:id/assessment";
@@ -41,7 +42,7 @@ const SCENARIO_KEYS: Array<keyof AssessmentInputs> = [
 export function registerIntelligenceRoutes(router: Router, runtime: WorkflowRuntime): void {
   const simulateLimit = rateLimit("what-if", 60, 60_000);
 
-  router.get(WORKFLOW_API_PATHS.riskMap, async (_req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.riskMap, asyncRoute(async (_req: Request, res: Response) => {
     await runtime.ready;
     const now = new Date().toISOString();
     const cases = await runtime.service.listCases();
@@ -62,18 +63,18 @@ export function registerIntelligenceRoutes(router: Router, runtime: WorkflowRunt
       };
     });
     res.json({ success: true, generatedAt: now, dataStatus: "RULE_BASED estimates on SYNTHETIC/DEMO inputs", items });
-  });
+  }));
 
-  router.get(ASSESSMENT_PATH, async (req: Request, res: Response) => {
+  router.get(ASSESSMENT_PATH, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const segment = segmentById(req.params.id);
     if (!segment) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Unknown road segment." } });
     const cases = await runtime.service.listCases();
     const assessment = assessSegment(segment, { now: new Date().toISOString(), cases });
     res.json({ success: true, assessment, explanation: explainAssessment(assessment, cases) });
-  });
+  }));
 
-  router.get(WORKFLOW_API_PATHS.roadStory, async (req: Request, res: Response) => {
+  router.get(WORKFLOW_API_PATHS.roadStory, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const segment = segmentById(req.params.id);
     if (!segment) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Unknown road segment." } });
@@ -84,15 +85,15 @@ export function registerIntelligenceRoutes(router: Router, runtime: WorkflowRunt
     const sims = (await runtime.service.listSimulations(segment.id)).map((s) => ({ at: s.at, summary: s.summary }));
     const story = buildRoadStory(segment.id, cases, [assessment], sims, audience);
     res.json({ success: true, segmentId: segment.id, audience, story, note: "Historical condition data is not yet available (DATA REQUIRED); the story starts with the records in this system." });
-  });
+  }));
 
   // POST /api/simulations — spec Lampiran L: Field Engineer only; out-of-range → 422.
-  router.post(SIMULATIONS_PATH, simulateLimit, async (req: Request, res: Response) => {
+  router.post(SIMULATIONS_PATH, simulateLimit, asyncRoute(async (req: Request, res: Response) => {
     // Retired with the formula engine: scenarios now run on the PINN surrogate (/api/engine/assess).
     return res.status(410).json({ success: false, error: { code: "GONE", message: "Retired: use POST /api/engine/assess (PINN surrogate + MLET)." } });
-  });
+  }));
 
-  router.get(SIMULATION_PATH, async (req: Request, res: Response) => {
+  router.get(SIMULATION_PATH, asyncRoute(async (req: Request, res: Response) => {
     const actor = actorFrom(req, runtime);
     if (!actor || actor.role === "SYSTEM" || !isOfficialRole(actor.role)) {
       return res.status(actor ? 403 : 401).json({ success: false, error: { code: actor ? "FORBIDDEN" : "UNAUTHENTICATED", message: "Simulations are readable by official roles." } });
@@ -100,10 +101,10 @@ export function registerIntelligenceRoutes(router: Router, runtime: WorkflowRunt
     const record = await runtime.service.getSimulation(req.params.id);
     if (!record) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Simulation not found." } });
     res.json({ success: true, simulation: record });
-  });
+  }));
 
   // GET /api/road-segments/{id} — public segment facts plus the current estimate.
-  router.get(SEGMENT_PATH, async (req: Request, res: Response) => {
+  router.get(SEGMENT_PATH, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const segment = segmentById(req.params.id);
     if (!segment) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Unknown road segment." } });
@@ -118,10 +119,10 @@ export function registerIntelligenceRoutes(router: Router, runtime: WorkflowRunt
       estimate: { risk: a.risk, conditionScorePrototype: a.outputs.conditionScorePrototype, confidence: a.confidence, engine: a.engine, validationStatus: a.validationStatus },
       openReports: cases.filter((c) => c.segmentId === segment.id && c.state !== "CLOSED" && c.state !== "RESOLVED").length
     });
-  });
+  }));
 
   // GET /api/provenance/{entity_type}/{id}
-  router.get(PROVENANCE_PATH, async (req: Request, res: Response) => {
+  router.get(PROVENANCE_PATH, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const { entityType, id } = req.params;
     if (entityType === "road_segment") {
@@ -161,5 +162,5 @@ export function registerIntelligenceRoutes(router: Router, runtime: WorkflowRunt
       });
     }
     res.status(400).json({ success: false, error: { code: "VALIDATION", message: "entity_type must be road_segment, assessment or report." } });
-  });
+  }));
 }

@@ -7,6 +7,7 @@ import type { CommandOutcome } from "../../src/domain/workspace/commands";
 import { actorFrom } from "../auth/actor";
 import { rateLimit } from "../middleware/rateLimit";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
+import { asyncRoute } from "../http/asyncRoute";
 
 /**
  * Analysis Workspace API (handoff spec/03 §4). Reads need VIEW_PINN_WORKSPACE (M.O, F.E);
@@ -51,39 +52,39 @@ export function registerWorkspaceRoutes(router: Router, runtime: WorkflowRuntime
   const svc = runtime.workspaces;
   const writeLimit = rateLimit("workspace-write", 60, 60_000);
 
-  router.get(WORKSPACE_PATHS.index, async (req, res) => {
+  router.get(WORKSPACE_PATHS.index, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     res.json({ success: true, ...(await svc.list()) });
-  });
+  }));
 
-  router.get(WORKSPACE_PATHS.workspace, async (req, res) => {
+  router.get(WORKSPACE_PATHS.workspace, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     const ws = await svc.get(req.params.reportId);
     if (!ws) return res.status(404).json({ success: false, code: "NOT_FOUND", error: "Laporan tidak ditemukan." });
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, workspace: ws });
-  });
+  }));
 
-  router.get(WORKSPACE_PATHS.object, async (req, res) => {
+  router.get(WORKSPACE_PATHS.object, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     const ws = await svc.get(req.params.reportId);
     const object = ws?.objects.find((o) => o.objectId === req.params.objectId);
     if (!ws || !object) return res.status(404).json({ success: false, code: "NOT_FOUND", error: "Objek tidak ditemukan." });
     res.json({ success: true, object, groundTruth: ws.groundTruth.filter((p) => p.objectId === object.objectId) });
-  });
+  }));
 
-  router.get(WORKSPACE_PATHS.frames, async (req, res) => {
+  router.get(WORKSPACE_PATHS.frames, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     const ws = await svc.get(req.params.reportId);
     if (!ws) return res.status(404).json({ success: false, code: "NOT_FOUND", error: "Laporan tidak ditemukan." });
     res.json({ success: true, frames: ws.frames });
-  });
+  }));
 
-  router.get(WORKSPACE_PATHS.section, async (req, res) => {
+  router.get(WORKSPACE_PATHS.section, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     const ws = await svc.get(req.params.reportId);
@@ -92,9 +93,9 @@ export function registerWorkspaceRoutes(router: Router, runtime: WorkflowRuntime
     const axis = req.query.axis === "y" ? "y" : "x";
     const at = req.query.index === undefined ? undefined : Number(req.query.index);
     res.json({ success: true, section: sectionProfile(surface, axis, Number.isFinite(at) ? at : undefined) });
-  });
+  }));
 
-  router.get(WORKSPACE_PATHS.stream, async (req, res) => {
+  router.get(WORKSPACE_PATHS.stream, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     const reportId = req.params.reportId;
@@ -107,68 +108,68 @@ export function registerWorkspaceRoutes(router: Router, runtime: WorkflowRuntime
       clearInterval(ping);
       svc.events.off(reportId, onEvent);
     });
-  });
+  }));
 
-  router.post(WORKSPACE_PATHS.corrections, writeLimit, json, async (req, res) => {
+  router.post(WORKSPACE_PATHS.corrections, writeLimit, json, asyncRoute(async (req, res) => {
     await runtime.ready;
     const actor = viewer(req, res, runtime);
     if (!actor) return;
     reply(res, await svc.correct(req.params.reportId, req.body, actor));
-  });
+  }));
 
-  router.post(WORKSPACE_PATHS.groundTruth, writeLimit, json, async (req, res) => {
+  router.post(WORKSPACE_PATHS.groundTruth, writeLimit, json, asyncRoute(async (req, res) => {
     await runtime.ready;
     const actor = viewer(req, res, runtime);
     if (!actor) return;
     reply(res, await svc.groundTruth(req.params.reportId, req.body, actor));
-  });
+  }));
 
-  router.post(WORKSPACE_PATHS.submit, writeLimit, json, async (req, res) => {
+  router.post(WORKSPACE_PATHS.submit, writeLimit, json, asyncRoute(async (req, res) => {
     await runtime.ready;
     const actor = viewer(req, res, runtime);
     if (!actor) return;
     reply(res, await svc.submit(req.params.reportId, req.body ?? {}, actor));
-  });
+  }));
 
   for (const [path, decision] of [[WORKSPACE_PATHS.approve, "approve"], [WORKSPACE_PATHS.reject, "reject"]] as const) {
-    router.post(path, writeLimit, json, async (req, res) => {
+    router.post(path, writeLimit, json, asyncRoute(async (req, res) => {
       await runtime.ready;
       const actor = viewer(req, res, runtime);
       if (!actor) return;
       const v = Number(req.params.v);
       if (!Number.isInteger(v) || v < 1) return res.status(400).json({ success: false, code: "INVALID", error: "Nomor versi tidak valid." });
       reply(res, await svc.decide(req.params.reportId, v, decision, typeof req.body?.reason === "string" ? req.body.reason : undefined, actor));
-    });
+    }));
   }
 
-  router.post(WORKSPACE_PATHS.photoRequest, writeLimit, json, async (req, res) => {
+  router.post(WORKSPACE_PATHS.photoRequest, writeLimit, json, asyncRoute(async (req, res) => {
     await runtime.ready;
     const actor = viewer(req, res, runtime);
     if (!actor) return;
     reply(res, await svc.requestPhotos(req.params.reportId, req.body ?? {}, actor));
-  });
+  }));
 
-  router.post(WORKSPACE_PATHS.vehicleScenario, rateLimit("vehicle-scenario", 30, 60_000), json, async (req, res) => {
+  router.post(WORKSPACE_PATHS.vehicleScenario, rateLimit("vehicle-scenario", 30, 60_000), json, asyncRoute(async (req, res) => {
     await runtime.ready;
     if (!viewer(req, res, runtime)) return;
     const out = await svc.vehicleScenario(req.params.reportId, req.body?.vehicle);
     if (!out.ok) return res.status(out.status).json({ success: false, code: out.code, error: out.message });
     res.json({ success: true, scenario: out.scenario });
-  });
+  }));
 
-  router.get(WORKSPACE_PATHS.publicTrack, async (req, res) => {
+  router.get(WORKSPACE_PATHS.publicTrack, asyncRoute(async (req, res) => {
     await runtime.ready;
     const view = await svc.publicTrack(String(req.params.code).toUpperCase());
     if (!view) return res.status(404).json({ success: false, code: "NOT_FOUND", error: "Kode lacak tidak ditemukan." });
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, track: view });
-  });
+  }));
 
-  router.post(WORKSPACE_PATHS.publicConfirm, rateLimit("track-confirm", 10, 60_000), json, async (req, res) => {
+  router.post(WORKSPACE_PATHS.publicConfirm, rateLimit("track-confirm", 10, 60_000), json, asyncRoute(async (req, res) => {
     await runtime.ready;
     const out = await svc.confirmRepair(String(req.params.code).toUpperCase(), req.body?.repaired === true);
     if (out === null) return res.status(404).json({ success: false, code: "NOT_FOUND", error: "Kode lacak tidak ditemukan." });
     if (out === "NOT_ALLOWED") return res.status(409).json({ success: false, code: "NOT_ALLOWED", error: "Konfirmasi hanya setelah foto sesudah perbaikan diterbitkan." });
     res.json({ success: true, track: out });
-  });
+  }));
 }

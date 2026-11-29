@@ -12,6 +12,7 @@ import { auditFlags, RESPONSES, underReview } from "../../src/domain/audit/flags
 import { fairCost, type PriceBook } from "../../src/domain/audit/fairness";
 import { repairLives } from "../../src/domain/roads/recurrence";
 import type { Actor } from "../../src/domain/workflow/model";
+import { asyncRoute } from "../http/asyncRoute";
 
 const PRICE_FILE = path.join(REPO_ROOT, "config", "prices", "jabodetabek.json");
 const loadPrices = (): PriceBook => JSON.parse(fs.readFileSync(PRICE_FILE, "utf8"));
@@ -44,17 +45,17 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     res.json({ success: true, result: fairCost({ materialId: b.materialId, thicknessCm, areaM2, valueIdr: b.valueIdr == null || b.valueIdr === "" ? null : Number(b.valueIdr) }, loadPrices()) });
   });
 
-  router.get("/api/audit/flags", async (req: Request, res: Response) => {
+  router.get("/api/audit/flags", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     if (!isLeader(actorFrom(req, runtime))) return fail(res, 403, "FORBIDDEN", "Koordinator atau Pimpinan saja.");
     const flags = auditFlags(await service.listCases(), await service.listRepairConfirmations(), loadPrices(), (await service.listRecords("auditResponses")) as never, MIN_THICKNESS);
     const seg = typeof req.query.segment === "string" ? req.query.segment : null;
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, items: seg ? flags.filter((f) => f.segmentId === seg) : flags });
-  });
+  }));
 
   // SPEC M6.5: the Koordinator must answer each flag: explain, schedule a test, or reject with a reason.
-  router.post("/api/audit/flags/:flagId/response", limit, json, async (req: Request, res: Response) => {
+  router.post("/api/audit/flags/:flagId/response", limit, json, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (actor?.role !== "OPERATIONS_MANAGER") return fail(res, 403, "FORBIDDEN", "Hanya Koordinator yang menanggapi flag audit.");
@@ -65,17 +66,17 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     const r = await service.putRecord("auditResponses", { by: actor.id, flagId: req.params.flagId, response, reason, testResult });
     if (r.ok === false) return fail(res, 500, r.code, r.message);
     res.status(201).json({ success: true, record: r.value });
-  });
+  }));
 
   // Public: only "Sedang dalam pemeriksaan teknis", no details, no names (SPEC M6.5).
-  router.get("/api/public/under-review", async (_req: Request, res: Response) => {
+  router.get("/api/public/under-review", asyncRoute(async (_req: Request, res: Response) => {
     await runtime.ready;
     const flags = auditFlags(await service.listCases(), await service.listRepairConfirmations(), loadPrices(), (await service.listRecords("auditResponses")) as never, MIN_THICKNESS);
     res.json({ success: true, caseIds: underReview(flags) });
-  });
+  }));
 
   // SPEC M5.1: PINN-2 diagnosis for a road segment from recorded observations.
-  router.post("/api/engine/diagnose", limit, json, async (req: Request, res: Response) => {
+  router.post("/api/engine/diagnose", limit, json, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!isStaff(actor) && !isLeader(actor)) return fail(res, 403, "FORBIDDEN", "Staf instansi saja.");
@@ -108,10 +109,10 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     if ("unavailable" in reply) return fail(res, 503, "INFERENCE_UNAVAILABLE", reply.message);
     if (!reply.ok) return fail(res, reply.status, "INFERENCE_ERROR", JSON.stringify((reply.body as { detail?: unknown })?.detail ?? reply.body).slice(0, 300));
     res.json({ success: true, result: reply.body, inputs: { ...body, project: project ? { id: project.id, name: project.name } : null } });
-  });
+  }));
 
   // SPEC M5.1.6: the Koordinator agrees or overrides with a reason; kept for calibration.
-  router.post("/api/roads/:segmentId/diagnosis-decision", limit, json, async (req: Request, res: Response) => {
+  router.post("/api/roads/:segmentId/diagnosis-decision", limit, json, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (actor?.role !== "OPERATIONS_MANAGER") return fail(res, 403, "FORBIDDEN", "Hanya Koordinator.");
@@ -125,16 +126,16 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     const r = await service.putRecord("diagnosisDecisions", { by: actor.id, segmentId: req.params.segmentId, decision, modelVerdict: verdict, overrideVerdict: override, reason, remainingLife: req.body?.remainingLife ?? null, title: typeof req.body?.title === "string" ? req.body.title.slice(0, 60) : null, dominantFactor: typeof req.body?.dominantFactor === "string" ? req.body.dominantFactor.slice(0, 60) : null, confidence: typeof req.body?.confidence === "string" ? req.body.confidence.slice(0, 20) : null });
     if (r.ok === false) return fail(res, 500, r.code, r.message);
     res.status(201).json({ success: true, record: r.value });
-  });
+  }));
 
-  router.get("/api/roads/:segmentId/diagnosis-decisions", async (req: Request, res: Response) => {
+  router.get("/api/roads/:segmentId/diagnosis-decisions", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     if (!isStaff(actorFrom(req, runtime)) && !isLeader(actorFrom(req, runtime))) return fail(res, 403, "FORBIDDEN", "Staf instansi saja.");
     res.json({ success: true, items: (await service.listRecords("diagnosisDecisions")).filter((d) => d.segmentId === req.params.segmentId) });
-  });
+  }));
 
   // SPEC M7: draft "Usulan Penanganan Ruas" — facts from records, prose from the local SLM, numbers from code.
-  router.post("/api/roads/:segmentId/proposal", limit, json, async (req: Request, res: Response) => {
+  router.post("/api/roads/:segmentId/proposal", limit, json, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!isLeader(actor)) return fail(res, 403, "FORBIDDEN", "Koordinator atau Pimpinan saja.");
@@ -169,9 +170,9 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     if ("unavailable" in reply) return fail(res, 503, "INFERENCE_UNAVAILABLE", reply.message);
     if (!reply.ok) return fail(res, reply.status, "INFERENCE_ERROR", JSON.stringify((reply.body as { detail?: unknown })?.detail ?? reply.body).slice(0, 300));
     res.json({ success: true, draft: reply.body, facts, values });
-  });
+  }));
 
-  router.post("/api/roads/:segmentId/proposal/approve", limit, json, async (req: Request, res: Response) => {
+  router.post("/api/roads/:segmentId/proposal/approve", limit, json, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!isLeader(actor)) return fail(res, 403, "FORBIDDEN", "Koordinator atau Pimpinan saja.");
@@ -181,18 +182,18 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     const r = await service.putRecord("proposals", { by: actor!.id, segmentId: req.params.segmentId, text, note, source: req.body?.source === "SLM" ? "SLM" : "TEMPLAT", device: typeof req.body?.device === "string" ? req.body.device : null });
     if (r.ok === false) return fail(res, 500, r.code, r.message);
     res.status(201).json({ success: true, record: r.value });
-  });
+  }));
 
   // SPEC M6.6: project data (manual form + photo of the project board); verified by a Koordinator.
-  router.get("/api/projects", async (req: Request, res: Response) => {
+  router.get("/api/projects", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     if (!isStaff(actorFrom(req, runtime)) && !isLeader(actorFrom(req, runtime))) return fail(res, 403, "FORBIDDEN", "Staf instansi saja.");
     const seg = typeof req.query.segment === "string" ? req.query.segment : null;
     const items = (await service.listRecords("projects")).filter((p) => !seg || p.segmentId === seg).map((p) => ({ ...p, photoUrl: p.photoUrl ? true : false }));
     res.json({ success: true, items });
-  });
+  }));
 
-  router.post("/api/projects", limit, json, async (req: Request, res: Response) => {
+  router.post("/api/projects", limit, json, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!isStaff(actor)) return fail(res, 403, "FORBIDDEN", "Petugas atau Koordinator saja.");
@@ -216,14 +217,14 @@ export function registerAuditRoutes(router: Router, runtime: WorkflowRuntime): v
     });
     if (r.ok === false) return fail(res, 500, r.code, r.message);
     res.status(201).json({ success: true, record: { ...r.value, photoUrl: !!photoUrl } });
-  });
+  }));
 
-  router.post("/api/projects/:id/verify", limit, async (req: Request, res: Response) => {
+  router.post("/api/projects/:id/verify", limit, asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (actor?.role !== "OPERATIONS_MANAGER") return fail(res, 403, "FORBIDDEN", "Hanya Koordinator yang memverifikasi data proyek.");
     const r = await service.putRecord("projects", { id: req.params.id, by: actor.id, verifiedBy: actor.id, verifiedAt: new Date().toISOString() });
     if (r.ok === false) return fail(res, r.code === "NOT_FOUND" ? 404 : 500, r.code, r.message);
     res.json({ success: true, record: { ...r.value, photoUrl: !!r.value.photoUrl } });
-  });
+  }));
 }

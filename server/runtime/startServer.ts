@@ -11,6 +11,7 @@ import { AccountStore } from "../repositories/accountStore";
 import { setRuntimePorts, setRuntimeStore } from "./runtimeIdentity";
 import { resolveSessionSecret } from "../auth/sessionTokens";
 import { acquireFileStoreGuard } from "./fileStoreGuard";
+import { jsonErrorHandler } from "../http/errorHandler";
 
 export interface StartOptions {
   /** Port that owns the runtime (default: config.port). */
@@ -71,6 +72,8 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
     const primary = http.createServer(app);
     // Vite middleware or static serving (must come after the API routes); HMR rides on `primary`.
     stopFrontend = await attachFrontendHost(app, config, primary);
+    // Same handler again after the frontend host, so its errors are not answered with a stack trace.
+    app.use(jsonErrorHandler);
 
     servers.push(primary);
     await listen(primary, port, config.host);

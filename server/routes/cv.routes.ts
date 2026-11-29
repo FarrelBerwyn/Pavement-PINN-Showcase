@@ -6,6 +6,7 @@ import { callInference, callInferenceBytes } from "../services/inferenceClient";
 import { MAX_PHOTO_BYTES } from "../services/photoValidation";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
 import type { CvAnalysis, CvJobView } from "../../src/types/cv";
+import { asyncRoute } from "../http/asyncRoute";
 
 export const CV_PATHS = {
   health: "/api/cv/health",
@@ -54,7 +55,7 @@ export function registerCvRoutes(router: Router, runtime: WorkflowRuntime): void
   // limited per account (not per IP), nothing stored: the captured photo is the evidence.
   const liveLimit = rateLimit("cv-live", 240, 60_000, (req) => actorFrom(req, runtime)?.id ?? null);
   const liveRaw = express.raw({ type: "image/jpeg", limit: 300_000 });
-  router.post(CV_PATHS.live, liveLimit, liveRaw, async (req: Request, res: Response) => {
+  router.post(CV_PATHS.live, liveLimit, liveRaw, asyncRoute(async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     if (!actorFrom(req, runtime)) return fail(res, 401, "UNAUTHENTICATED", "Sign in to use the live camera check.");
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return fail(res, 422, "INVALID_IMAGE", "No frame received.");
@@ -62,12 +63,12 @@ export function registerCvRoutes(router: Router, runtime: WorkflowRuntime): void
     if ("unavailable" in reply) return fail(res, 503, "INFERENCE_UNAVAILABLE", reply.message);
     if (!reply.ok) return fail(res, reply.status, inferenceError(reply.body).code, inferenceError(reply.body).message);
     res.json({ success: true, live: reply.body });
-  });
+  }));
 
   // Gallery photos the browser cannot decode (HEIC, AVIF, TIFF, ...) are converted to JPEG; nothing is stored.
   const normLimit = rateLimit("media-normalize", 20, 60_000, (req) => actorFrom(req, runtime)?.id ?? null);
   const anyRaw = express.raw({ type: () => true, limit: 25 * 1024 * 1024 });
-  router.post(CV_PATHS.normalize, normLimit, anyRaw, async (req: Request, res: Response) => {
+  router.post(CV_PATHS.normalize, normLimit, anyRaw, asyncRoute(async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     if (!actorFrom(req, runtime)) return fail(res, 401, "UNAUTHENTICATED", "Sign in to upload a photo.");
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return fail(res, 422, "INVALID_IMAGE", "No file received.");
@@ -75,15 +76,15 @@ export function registerCvRoutes(router: Router, runtime: WorkflowRuntime): void
     if ("unavailable" in reply) return fail(res, 503, "INFERENCE_UNAVAILABLE", reply.message);
     if (!reply.ok) return fail(res, reply.status, inferenceError(reply.body).code, inferenceError(reply.body).message);
     res.json({ success: true, image: `data:image/jpeg;base64,${(reply.body as { jpeg_b64: string }).jpeg_b64}` });
-  });
+  }));
 
-  router.get(CV_PATHS.health, async (_req: Request, res: Response) => {
+  router.get(CV_PATHS.health, asyncRoute(async (_req: Request, res: Response) => {
     const reply = await callInference("GET", "/v1/cv/health");
     if ("unavailable" in reply) return fail(res, 503, "INFERENCE_UNAVAILABLE", reply.message);
     res.json({ success: true, result: reply.body });
-  });
+  }));
 
-  router.post(CV_PATHS.jobs, jobLimit, raw, async (req: Request, res: Response) => {
+  router.post(CV_PATHS.jobs, jobLimit, raw, asyncRoute(async (req: Request, res: Response) => {
     const type = String(req.headers["content-type"] ?? "").split(";")[0];
     if (!IMAGE_TYPES.includes(type)) return fail(res, 415, "UNSUPPORTED_TYPE", "Send the photo as JPEG, PNG or WebP bytes.");
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return fail(res, 422, "INVALID_IMAGE", "No image bytes received.");
@@ -106,9 +107,9 @@ export function registerCvRoutes(router: Router, runtime: WorkflowRuntime): void
     if (pending.size > 1000) pending.delete(pending.keys().next().value as string);
     if (byKey.size > 1000) byKey.delete(byKey.keys().next().value as string);
     res.status(202).json({ success: true, job });
-  });
+  }));
 
-  router.get(CV_PATHS.job, async (req: Request, res: Response) => {
+  router.get(CV_PATHS.job, asyncRoute(async (req: Request, res: Response) => {
     const jobId = req.params.jobId;
     const mine = pending.get(jobId);
     if (!JOB_ID.test(jobId) || !mine) return fail(res, 404, "NOT_FOUND", "Unknown CV job.");
@@ -148,30 +149,30 @@ export function registerCvRoutes(router: Router, runtime: WorkflowRuntime): void
     mine.analysisId = id;
     const view: CvJobView = { jobId, state: "done", stage: "done", stages: job.stages, analysis };
     res.json({ success: true, job: view });
-  });
+  }));
 
-  router.get(CV_PATHS.analysis, async (req: Request, res: Response) => {
+  router.get(CV_PATHS.analysis, asyncRoute(async (req: Request, res: Response) => {
     const rec = await runtime.cv.get(req.params.id);
     if (!rec) return fail(res, 404, "NOT_FOUND", "Unknown analysis.");
     res.json({ success: true, analysis: rec.analysis, reportId: rec.reportId });
-  });
+  }));
 
   for (const [p, kind, mime] of [[CV_PATHS.overlay, "overlay", "image/jpeg"], [CV_PATHS.mask, "mask", "image/png"]] as const) {
-    router.get(p, async (req: Request, res: Response) => {
+    router.get(p, asyncRoute(async (req: Request, res: Response) => {
       const buf = await runtime.cv.artefact(req.params.id, kind);
       if (!buf) return fail(res, 404, "NOT_FOUND", "Artefact not found.");
       res.setHeader("Content-Type", mime);
       res.setHeader("Cache-Control", "private, max-age=86400, immutable");
       res.send(buf);
-    });
+    }));
   }
 
-  router.post(CV_PATHS.video, rateLimit("cv-video", 5, 60_000), express.raw({ type: ["video/mp4", "video/webm", "video/quicktime"], limit: 50 * 1024 * 1024 }), async (req: Request, res: Response) => {
+  router.post(CV_PATHS.video, rateLimit("cv-video", 5, 60_000), express.raw({ type: ["video/mp4", "video/webm", "video/quicktime"], limit: 50 * 1024 * 1024 }), asyncRoute(async (req: Request, res: Response) => {
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return fail(res, 415, "UNSUPPORTED_TYPE", "Send MP4, WebM or MOV bytes.");
     const fps = Number(req.query.fps ?? 1);
     const reply = await callInferenceBytes(`/v1/cv/analyze-video?fps=${Number.isFinite(fps) ? fps : 1}`, req.body, String(req.headers["content-type"]), 300_000);
     if ("unavailable" in reply) return fail(res, 503, "INFERENCE_UNAVAILABLE", reply.message);
     if (!reply.ok) return fail(res, reply.status, inferenceError(reply.body).code, inferenceError(reply.body).message);
     res.json({ success: true, result: reply.body });
-  });
+  }));
 }

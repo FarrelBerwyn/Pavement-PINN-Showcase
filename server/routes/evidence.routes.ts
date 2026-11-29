@@ -5,6 +5,7 @@ import { actorFrom } from "../auth/actor";
 import { rateLimit } from "../middleware/rateLimit";
 import { REPO_ROOT } from "../runtime/repoRoot";
 import type { WorkflowRuntime } from "../services/workflowRuntime";
+import { asyncRoute } from "../http/asyncRoute";
 
 const DIR = path.join(REPO_ROOT, "measurements");
 const NAME = /^[a-z0-9_-]+\.json$/i;
@@ -38,7 +39,7 @@ export function registerEvidenceRoutes(router: Router, runtime: WorkflowRuntime)
     res.json({ success: true, measurements: out });
   });
 
-  router.post("/api/sus", rateLimit("sus", 5, 60_000), async (req: Request, res: Response) => {
+  router.post("/api/sus", rateLimit("sus", 5, 60_000), asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     if (!actor) return res.status(401).json({ success: false, error: { code: "UNAUTHENTICATED", message: "Masuk dulu." } });
@@ -50,5 +51,5 @@ export function registerEvidenceRoutes(router: Router, runtime: WorkflowRuntime)
     const r = await runtime.service.putRecord("sus", { id: prev?.id, by: actor.id, role: actor.role, answers: a, score: susScore(a) });
     if (r.ok === false) return res.status(500).json({ success: false, error: { code: r.code, message: r.message } });
     res.status(201).json({ success: true, score: susScore(a) });
-  });
+  }));
 }

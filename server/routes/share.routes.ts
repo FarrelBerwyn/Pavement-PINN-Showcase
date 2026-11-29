@@ -9,6 +9,7 @@ import { trackingCodeFor } from "../../src/domain/workspace/fromCase";
 import { toPublicView } from "../../src/domain/workflow/projections";
 import { escalationOf } from "../../src/domain/workflow/escalation";
 import type { ReportCase } from "../../src/domain/workflow/model";
+import { asyncRoute } from "../http/asyncRoute";
 
 const DATA_DIR = process.env.DATA_DIR || ".data";
 const OG_DIR = path.join(DATA_DIR, "share-og");
@@ -63,14 +64,14 @@ export function registerShareRoutes(router: Router, runtime: WorkflowRuntime): v
   const service = runtime.service;
   const byCode = async (code: string): Promise<ReportCase | null> => (await service.listCases()).find((c) => trackingCodeFor(c.id) === code) ?? null;
 
-  router.get("/api/share/code/:caseId", async (req: Request, res: Response) => {
+  router.get("/api/share/code/:caseId", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const c = await service.getCase(req.params.caseId);
     if (!c) return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Laporan tidak ditemukan." } });
     res.json({ success: true, code: trackingCodeFor(c.id) });
-  });
+  }));
 
-  router.post("/api/share/:caseId/og", rateLimit("share-og", 20, 60_000), express.json({ limit: "1.5mb" }), async (req: Request, res: Response) => {
+  router.post("/api/share/:caseId/og", rateLimit("share-og", 20, 60_000), express.json({ limit: "1.5mb" }), asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const actor = actorFrom(req, runtime);
     const c = await service.getCase(req.params.caseId);
@@ -83,7 +84,7 @@ export function registerShareRoutes(router: Router, runtime: WorkflowRuntime): v
     fs.mkdirSync(OG_DIR, { recursive: true });
     fs.writeFileSync(path.join(OG_DIR, `${trackingCodeFor(c.id)}.png`), buf);
     res.json({ success: true });
-  });
+  }));
 
   router.get("/r/:code/og.png", (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
@@ -93,7 +94,7 @@ export function registerShareRoutes(router: Router, runtime: WorkflowRuntime): v
     res.type("png").send(fs.readFileSync(file));
   });
 
-  router.get("/api/public/share/:code", async (req: Request, res: Response) => {
+  router.get("/api/public/share/:code", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const code = String(req.params.code).toUpperCase();
     const c = CODE.test(code) ? await byCode(code) : null;
@@ -102,9 +103,9 @@ export function registerShareRoutes(router: Router, runtime: WorkflowRuntime): v
     const e = escalationOf(c);
     res.setHeader("Cache-Control", "no-store");
     res.json({ success: true, caseId: c.id, damage: v.report.damageTypeLabel, place: v.report.segmentName, agency: v.authority?.name ?? null, pending: v.pending, hazard: !!v.hazard, waitingDays: e.waitingDays, escalation: e.level, witnesses: v.report.upvotesCount ?? 0, visits: (loadVisits()[code] ?? []).length, timeline: v.timeline });
-  });
+  }));
 
-  router.get("/r/:code", async (req: Request, res: Response) => {
+  router.get("/r/:code", asyncRoute(async (req: Request, res: Response) => {
     await runtime.ready;
     const code = String(req.params.code).toUpperCase();
     const c = CODE.test(code) ? await byCode(code) : null;
@@ -121,5 +122,5 @@ export function registerShareRoutes(router: Router, runtime: WorkflowRuntime): v
     res.type("html").send(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(`${base}/r/${code}`)}">${og}<meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="refresh" content="0;url=${esc(target)}"></head><body style="background:#0B0D10;color:#fff;font-family:system-ui"><p><a style="color:#FFD60A" href="${esc(target)}">Buka laporan ${esc(code)}</a></p><script>location.replace(${JSON.stringify(target)})</script></body></html>`);
-  });
+  }));
 }

@@ -3,6 +3,7 @@ import { createApiRouter } from "./routes";
 import { WORKFLOW_API_PATHS } from "../src/types";
 import { createWorkflowRuntime, type WorkflowRuntime } from "./services/workflowRuntime";
 import { clearSessionCookie, sessionFrom } from "./auth/actor";
+import { jsonErrorHandler } from "./http/errorHandler";
 
 export interface AppOptions {
   /** Workflow store, signer and settings. Defaults to an in-memory store (tests, quick starts). */
@@ -51,6 +52,8 @@ export function createApp(options: AppOptions = {}): Express {
     next();
   });
   app.use(createApiRouter(workflow));
+  // Errors from the parsers and API routes above answer JSON without a stack trace.
+  app.use(jsonErrorHandler);
 
   return app;
 }
