@@ -650,13 +650,23 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.json(responseBody);
   }));
 
+  // A contractor's guest badge (onlyCaseId) sees the work, not the review: risk scores, device and
+  // browser signals, the GPS trail, location checks and the citizen's device reference stay with
+  // agency staff, and so do the matching events.
+  const caseForActor = (actor: V5Actor, c: V5Case) => {
+    if (!actor.onlyCaseId) return c;
+    const { fraudReview: _review, riskAssessments: _assessments, locationRiskAssessment: _shadow, browserDeviceIntelligence: _device, locationSamples: _samples, locationIntegrity: _integrity, idempotencyResponse: _response, ...work } = c;
+    return { ...work, internalNotes: [], citizenConfirmations: c.citizenConfirmations.map(({ deviceRef: _deviceRef, ...confirmation }) => confirmation) };
+  };
+  const REVIEW_ONLY_EVENT = /^(location|location_integrity)\.|^case\.(risk_assessed|risk_reassessed|fraud_review|idempotency_response_saved)$|^evidence\.original_accessed$/;
+
   router.get('/api/v5/cases', (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Choose a role first.');
     if (!can(actor, FULL_READ_ROLES)) return sendFail(res, 403, 'FORBIDDEN', 'Staff only.');
     const data = visible(actor).map((c) => {
       const now = caseNow(c);
-      return { ...c, ...(actor.onlyCaseId ? { internalNotes: [] } : {}), stateLabel: c.state ? V5_STATE_LABELS[c.state].en : null, ladder: ladderStatus(c, now), priority: priorityOf(c, now) };
+      return { ...caseForActor(actor, c), stateLabel: c.state ? V5_STATE_LABELS[c.state].en : null, ladder: ladderStatus(c, now), priority: priorityOf(c, now) };
     }).sort((a, b) => b.priority.score - a.priority.score);
     res.json({ success: true, data });
   });
@@ -908,7 +918,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const found = staffCase(req, res, FULL_READ_ROLES);
     if (!found) return;
     const now = caseNow(found.c);
-    res.json({ success: true, data: { ...found.c, ...(found.actor.onlyCaseId ? { internalNotes: [] } : {}), stateLabel: found.c.state ? V5_STATE_LABELS[found.c.state].en : null, ladder: ladderStatus(found.c, now), priority: priorityOf(found.c, now), now } });
+    res.json({ success: true, data: { ...caseForActor(found.actor, found.c), stateLabel: found.c.state ? V5_STATE_LABELS[found.c.state].en : null, ladder: ladderStatus(found.c, now), priority: priorityOf(found.c, now), now } });
   });
 
   // ---- Measure: PINN and cost ---------------------------------------------------------------
@@ -1105,7 +1115,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     }
     if (action === 'RECORD_FOLLOW_UP') next = afterFollowUp(next, rest, now);
     const badge = guest ? { code: guest.code, url: `${req.get('x-forwarded-proto') ?? req.protocol}://${req.get('host')}/login/#kode=${guest.code}` } : null;
-    res.json({ success: true, data: { case: next, event: { seq: outcome.event.seq, event_hash: outcome.event.event_hash, type: outcome.event.type }, ...(badge ? { guestBadge: { ...badge, qr: await qrFor(badge.url) } } : {}) } });
+    res.json({ success: true, data: { case: caseForActor(actor, next), event: { seq: outcome.event.seq, event_hash: outcome.event.event_hash, type: outcome.event.type }, ...(badge ? { guestBadge: { ...badge, qr: await qrFor(badge.url) } } : {}) } });
   }));
 
   /** SOD-10 and failures found on follow-up reopen the case through the same state machine. */
@@ -1137,7 +1147,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const updated = { ...ref, values };
     const evidence = [...c.evidence.filter((e) => !(e.kind === 'WORK_STAGE' && e.stage === ref.stage)), updated];
     const next = store.record(c, { evidence }, 'work.stage_evidence', { stage: ref.stage, values: integerValues(values) }, actor, new Date().toISOString(), [ref.sha256]);
-    res.json({ success: true, data: { case: next } });
+    res.json({ success: true, data: { case: caseForActor(actor, next) } });
   });
 
   // First sustained heavy rain has no sourced threshold (TODO_VERIFY), so a person records it.
@@ -1176,7 +1186,8 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   router.get('/api/v5/cases/:id/events', (req, res) => {
     const found = staffCase(req, res, FULL_READ_ROLES);
     if (!found) return;
-    res.json({ success: true, data: { events: store.eventsFor(found.c.id, found.c.chainId), verify: store.verify(found.c.chainId) } });
+    const events = store.eventsFor(found.c.id, found.c.chainId);
+    res.json({ success: true, data: { events: found.actor.onlyCaseId ? events.filter((e) => !REVIEW_ONLY_EVENT.test(e.type)) : events, verify: store.verify(found.c.chainId) } });
   });
 
   router.get('/api/v5/public/track/:code', publicReadLimit, (req, res) => {

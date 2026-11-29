@@ -401,11 +401,29 @@ test('API walkthrough: report to accepted repair, every number from a real path'
   ok(issued);
 
   const crew = (await call('/api/v6/session', { body: { code: issued.body.data.guestBadge.code } })).body.data.token as string;
+  // The contractor's guest badge sees the work, not the review: no risk scores, device signals,
+  // GPS trail or location checks, and no internal review events.
+  const crewView = (await call(`/api/v5/cases/${caseId}`, { token: crew })).body.data;
+  assert.equal(crewView.id, caseId);
+  for (const hidden of ['fraudReview', 'riskAssessments', 'locationRiskAssessment', 'browserDeviceIntelligence', 'locationSamples', 'locationIntegrity', 'idempotencyResponse']) assert.equal(crewView[hidden], undefined, `crew sees ${hidden}`);
+  assert.ok(crewView.plan && crewView.inspection, 'the crew still sees the plan and the measurements');
+  assert.ok(apiStore.get(caseId)!.fraudReview, 'the stored case keeps them');
+  const crewList = (await call('/api/v5/cases', { token: crew })).body.data as Record<string, unknown>[];
+  assert.deepEqual(crewList.map((x) => x.id), [caseId]);
+  assert.equal(crewList[0].fraudReview, undefined);
+  const crewEvents = (await call(`/api/v5/cases/${caseId}/events`, { token: crew })).body.data;
+  assert.equal(crewEvents.verify.ok, true);
+  for (const e of crewEvents.events as { type: string }[]) assert.doesNotMatch(e.type, /^(location|location_integrity)\.|risk|fraud|idempotency|original_accessed/, `crew sees event ${e.type}`);
+  assert.ok((crewEvents.events as { type: string }[]).some((e) => e.type === 'work_order.issued'));
   const stage = async (s: string, values?: Record<string, unknown>) => ok(await call(`/api/v5/cases/${caseId}/stage-evidence`, { token: crew, body: { evidenceId: await shot(crew, `stage-${s.toLowerCase().replace(/_/g, '-')}`, 'WORK_STAGE', s), values } }));
-  await stage('BEFORE');
+  const firstStage = await call(`/api/v5/cases/${caseId}/stage-evidence`, { token: crew, body: { evidenceId: await shot(crew, 'stage-before', 'WORK_STAGE', 'BEFORE') } });
+  ok(firstStage);
+  assert.equal(firstStage.body.data.case.fraudReview, undefined, 'the stage response uses the crew view too');
   assert.equal((await act(crew, 'START_WORK', { useSavedStages: true })).status, 400, 'cut edges are still missing');
   await stage('CUT_EDGES');
-  ok(await act(crew, 'START_WORK', { useSavedStages: true }));
+  const started = await act(crew, 'START_WORK', { useSavedStages: true });
+  ok(started);
+  assert.equal(started.body.data.case.riskAssessments, undefined, 'the transition response uses the crew view too');
   for (const s of ['CLEAN_DRY', 'TACK_COAT', 'DELIVERY_TICKET', 'MIX_TEMP_TRUCK', 'COMPACTION', 'AFTER']) await stage(s);
   assert.equal((await act(crew, 'SUBMIT_WORK_EVIDENCE', { useSavedStages: true })).status, 400, 'mix temperature is still missing');
   await stage('MIX_TEMP_MAT', { temperatureC: 100 });
