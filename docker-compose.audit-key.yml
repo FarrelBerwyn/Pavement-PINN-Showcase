@@ -1,0 +1,21 @@
+# Optional: keep the audit signing key OUT of the data volume, as a Docker secret (docs/DEPLOY_ID.md).
+# Someone who can edit ./data can then not also re-sign the log.
+#
+#   mkdir -p secrets && chmod 700 secrets
+#   openssl genpkey -algorithm ed25519 -out secrets/audit_signing_key.pem   # new key, or
+#   cp data/v5/signing-key.pem secrets/audit_signing_key.pem                # keep the current key
+#   chmod 400 secrets/audit_signing_key.pem
+#   docker compose -f docker-compose.yml -f docker-compose.audit-key.yml up -d --build
+#
+# Without this file the app keeps generating and using data/v5/signing-key.pem as before.
+# secrets/ is gitignored; never commit the key.
+services:
+  app:
+    environment:
+      AUDIT_SIGNING_KEY_FILE: /run/secrets/audit_signing_key
+    secrets:
+      - audit_signing_key
+
+secrets:
+  audit_signing_key:
+    file: ${AUDIT_SIGNING_KEY_HOST_FILE:-./secrets/audit_signing_key.pem}
