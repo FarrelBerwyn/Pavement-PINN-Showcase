@@ -112,3 +112,13 @@ def test_a_full_job_queue_answers_429_not_500(monkeypatch):
     r = client.post("/v1/cv/jobs", content=jpeg(640, 480), headers={"content-type": "image/jpeg"})
     assert r.status_code == 429
     assert r.json()["detail"]["code"] == "BUSY"
+
+
+def test_the_docker_lockfile_installs_what_the_image_code_imports():
+    """inference/Dockerfile installs requirements.lock only; without Pillow the pixel guard and HEIC
+    conversion would silently do nothing in production."""
+    from pathlib import Path
+
+    lock = (Path(__file__).resolve().parents[1] / "requirements.lock").read_text(encoding="utf-8").lower()
+    for package in ("pillow==", "pillow_heif==", "opencv-python-headless==", "numpy==", "fastapi==", "openvino=="):
+        assert package in lock.replace("pillow-heif", "pillow_heif"), package
