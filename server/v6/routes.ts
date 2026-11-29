@@ -9,6 +9,7 @@ import type { V5Actor } from '../../src/domain/v5/model';
 import type { V5Store } from '../v5/store';
 import { MAX_PIN_TRIES, type LoginResult, type StaffMember, type Workspaces } from './workspaces';
 import { asyncRoute } from '../http/asyncRoute';
+import { loginBadgeUrl } from '../http/publicLinks';
 
 export interface SessionIssuer {
   issue(kind: 'STAFF' | 'REMEMBER', id: string, extra: { hours: number; epoch: number; sid?: string }): string;
@@ -143,8 +144,7 @@ export function registerV6Routes(router: Router, deps: V6Deps): void {
     store.recordEntity(type, { type: 'agency', id: actor.agencyId! }, { member_id: memberId, role }, actor, new Date().toISOString());
 
   const badge = async (req: Request, code: string) => {
-    const origin = `${req.get('x-forwarded-proto') ?? req.protocol}://${req.get('host')}`;
-    const url = `${origin}/login/#kode=${code}`;
+    const url = loginBadgeUrl(req, code);
     return { code, url, qr: await qrFor(url) };
   };
 

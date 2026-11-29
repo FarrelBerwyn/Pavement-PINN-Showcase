@@ -114,6 +114,25 @@ before(async () => {
 
 after(() => { server.close(); });
 
+test('team badge QR links use PUBLIC_URL when it is set, under the app base path', async () => {
+  const om = await signIn(codes['ACC-COORD']);
+  const previous = { url: process.env.PUBLIC_URL, base: process.env.VITE_BASE_PATH };
+  try {
+    process.env.PUBLIC_URL = 'https://lapor.contoh.id/';
+    process.env.VITE_BASE_PATH = '/';
+    const added = await call('/api/v6/team', { token: om.token, pin: TEST_PIN, body: { name: 'Staf Link', title: 'Petugas', role: 'FE' } });
+    assert.equal(added.status, 200);
+    assert.equal(added.body.data.badge.url, `https://lapor.contoh.id/login/#kode=${added.body.data.badge.code}`, 'not the Host header of the request');
+    delete process.env.PUBLIC_URL;
+    delete process.env.VITE_BASE_PATH;
+    const fallback = await call('/api/v6/team', { token: om.token, pin: TEST_PIN, body: { name: 'Staf Link 2', title: 'Petugas', role: 'FE' } });
+    assert.equal(fallback.body.data.badge.url, `${base}/PavementPinn/login/#kode=${fallback.body.data.badge.code}`, 'request origin + default base path');
+  } finally {
+    if (previous.url === undefined) delete process.env.PUBLIC_URL; else process.env.PUBLIC_URL = previous.url;
+    if (previous.base === undefined) delete process.env.VITE_BASE_PATH; else process.env.VITE_BASE_PATH = previous.base;
+  }
+});
+
 test('the old email and password route is gone', async () => {
   assert.equal((await fetch(`${base}/api/v5/session/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 404);
 });

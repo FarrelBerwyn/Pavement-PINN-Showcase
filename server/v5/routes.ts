@@ -46,6 +46,7 @@ import { deleteCaseWithPrivacyCleanup, recoverPendingCaseDeletions, type CaseDel
 import { photoGpsPosition } from '../services/photoValidation';
 import { reviewActionAllowed, type ReviewAction } from './reviewPolicy';
 import { asyncRoute } from '../http/asyncRoute';
+import { loginBadgeUrl, publicOrigin } from '../http/publicLinks';
 
 const SESSION_HOURS = 8;
 
@@ -342,7 +343,10 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (actor.kind !== 'PERSON' || !can(actor, ['ADMIN'])) return sendFail(res, 403, 'FORBIDDEN', 'Only an Operations Manager may delete a case.');
     const caseId = req.params.id;
     const prior = store.caseDeletion(caseId);
-    if (!store.get(caseId) && !prior) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
+    const target = store.get(caseId);
+    if (!target && !prior) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
+    // An Operations Manager deletes only their own agency's cases.
+    if (target && !caseVisibleTo(target, actor)) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
     const reasonCode = req.body?.reasonCode;
     if (!prior && (typeof reasonCode !== 'string' || !/^[A-Z][A-Z0-9_]{2,39}$/.test(reasonCode))) return sendFail(res, 400, 'VALIDATION', 'A deletion reason code is required.');
     try {
@@ -1014,6 +1018,9 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Choose a role first.');
     const c = store.get(req.params.id);
     if (!c) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
+    // Another agency's case (or, for a guest badge, any other case) looks the same as no case at
+    // all; only the agency a transfer is waiting on can see it to confirm (caseVisibleTo).
+    if (actor.kind !== 'DEVICE' && !caseVisibleTo(c, actor)) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
     const { action, expectedVersion, evidenceIds, executorName, ...rest } = (req.body ?? {}) as Record<string, unknown>;
     if (!V5_ACTIONS.includes(action as V5Action)) return sendFail(res, 400, 'VALIDATION', 'Unknown action.');
     if (action === 'FRAUD_REVIEW_APPROVE' || action === 'FRAUD_REVIEW_REJECT') return sendFail(res, 403, 'FORBIDDEN', 'Final fraud decisions must use the authorized review workflow.');
@@ -1122,7 +1129,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
       next = store.record(next, { declared, flags: [...next.flags, ...flags] }, 'work.declared', { area_cm2: declared.areaCm2, thickness_mm: declared.thicknessMm, tonnage_kg: declared.tonnageKg, reported_spend_idr: declared.reportedSpendIdr, flags: flags.map((f) => f.code) }, actor, now);
     }
     if (action === 'RECORD_FOLLOW_UP') next = afterFollowUp(next, rest, now);
-    const badge = guest ? { code: guest.code, url: `${req.get('x-forwarded-proto') ?? req.protocol}://${req.get('host')}/login/#kode=${guest.code}` } : null;
+    const badge = guest ? { code: guest.code, url: loginBadgeUrl(req, guest.code) } : null;
     res.json({ success: true, data: { case: caseForActor(actor, next), event: { seq: outcome.event.seq, event_hash: outcome.event.event_hash, type: outcome.event.type }, ...(badge ? { guestBadge: { ...badge, qr: await qrFor(badge.url) } } : {}) } });
   }));
 
@@ -1266,7 +1273,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     }
   }));
 
-  const originOf = (req: Request) => process.env.PUBLIC_URL || `${req.get('x-forwarded-proto') ?? req.protocol}://${req.get('x-forwarded-host') ?? req.get('host')}`;
+  const originOf = (req: Request) => publicOrigin(req);
 
   const publicDoc = (d: IssuedDocument) => {
     const { filePath: _file, ...rest } = d;

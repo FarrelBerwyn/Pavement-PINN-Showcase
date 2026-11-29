@@ -11,7 +11,7 @@ import express from 'express';
 import { V5Store } from '../../server/v5/store';
 import { CaptureService, NONCE_TTL_MS, analyseTrace, isCaptureFailure } from '../../server/v5/capture';
 import { registerV5Routes } from '../../server/v5/routes';
-import { TEST_PIN, seedWorkspace } from '../helpers/v6Access';
+import { TEST_PIN, seedOtherAgency, seedWorkspace } from '../helpers/v6Access';
 import { inclusionProof, merkleRoot, verifyInclusion } from '../../server/v5/merkle';
 import { bannedWordsIn } from '../../src/domain/v5/wording';
 import { normalizePdf, renderTemplate, reportProblems } from '../../server/v5/documents';
@@ -269,7 +269,7 @@ before(async () => {
   app.use(express.json({ limit: '7mb' }));
   const router = express.Router();
   apiDataDir = tmp();
-  codes = seedWorkspace(apiDataDir);
+  codes = { ...seedWorkspace(apiDataDir), ...seedOtherAgency(apiDataDir) };
   apiStore = registerV5Routes(router, {
     dataDir: apiDataDir,
     lenientCapture: true,
@@ -402,6 +402,7 @@ test('API walkthrough: report to accepted repair, every number from a real path'
   const issued = await act(coord, 'ISSUE_WORK_ORDER', { type: 'SWAKELOLA', executorName: 'Regu Uji', supervisorAccountId: 'ACC-SUPERVISE', targetDate: '2027-01-01T00:00:00.000Z' });
   ok(issued);
 
+  assert.equal(issued.body.data.guestBadge.url, `${base}/PavementPinn/login/#kode=${issued.body.data.guestBadge.code}`, 'the guest QR opens the app login under its base path');
   const crew = (await call('/api/v6/session', { body: { code: issued.body.data.guestBadge.code } })).body.data.token as string;
   // The contractor's guest badge sees the work, not the review: no risk scores, device signals,
   // GPS trail or location checks, and no internal review events.
@@ -780,6 +781,32 @@ test('API: a PERMANENT plan without a cost estimate is refused in Indonesian; a 
   const values = buildPlaceholders({ docId: 'DOC-T-v1', version: 1, supersedes: null, c, events: [], evidenceHashes: [], snapshot: { chainId: 'prod', firstSeq: 1, lastSeq: 1, root: '0'.repeat(64), period: 'p', time: new Date().toISOString() }, verifyUrl: 'https://x/v/DOC-T-v1', authorityAddress: '-', authorityContact: '-' }, 'data:image/png;base64,');
   assert.match(values.cost_table, /tanpa estimasi biaya/);
   assert.match(values.cost_summary, /tanpa estimasi biaya/);
+});
+
+test("another agency's case answers 404 everywhere, as if it did not exist, and cannot be deleted", async () => {
+  const k = await verifiedInspectionCase(-6.2471, 106.8471);
+  const other = await login('OTHER-OM');
+  const otherFe = await login('OTHER-FE');
+  const version = apiStore.get(k.caseId)!.version;
+  const evidenceId = apiStore.get(k.caseId)!.evidence[0].id;
+  const checks: [string, Promise<{ status: number }>][] = [
+    ['GET case', call(`/api/v5/cases/${k.caseId}`, { token: other })],
+    ['GET events', call(`/api/v5/cases/${k.caseId}/events`, { token: other })],
+    ['GET review-detail', call(`/api/v5/cases/${k.caseId}/review-detail`, { token: other })],
+    ['POST transitions', call(`/api/v5/cases/${k.caseId}/transitions`, { token: other, body: { action: 'SET_PENDING', expectedVersion: version, reason: 'Menunggu anggaran tahun depan.' } })],
+    ['POST transitions (FE)', call(`/api/v5/cases/${k.caseId}/transitions`, { token: otherFe, body: { action: 'PROPOSE_PLAN', expectedVersion: version } })],
+    ['POST cost', call(`/api/v5/cases/${k.caseId}/cost`, { token: otherFe, body: { mix: 'AC_WC' } })],
+    ['POST flags', call(`/api/v5/cases/${k.caseId}/flags`, { token: other, body: { wordingId: 'W-01', note: 'Mohon dibandingkan.' } })],
+    ['POST audit report', call('/api/v5/documents/audit-report', { token: other, body: { caseId: k.caseId } })],
+    ['GET original photo', fetch(`${base}/api/v5/evidence/${evidenceId}/original`, { headers: { 'x-v5-session': other, 'x-v6-pin': TEST_PIN } })]
+  ];
+  for (const [label, pending] of checks) assert.equal((await pending).status, 404, label);
+  const del = await fetch(`${base}/api/v5/cases/${k.caseId}`, { method: 'DELETE', headers: { 'content-type': 'application/json', 'x-v5-session': other, 'x-v6-pin': TEST_PIN }, body: JSON.stringify({ reasonCode: 'TEST_DELETE' }) });
+  assert.equal(del.status, 404, 'an OM cannot delete another agency case');
+  assert.ok(apiStore.get(k.caseId), 'the case still exists');
+  assert.equal(apiStore.get(k.caseId)!.version, version, 'and nothing was recorded on it');
+  // The owning agency still works normally.
+  assert.equal((await call(`/api/v5/cases/${k.caseId}`, { token: k.coord })).status, 200);
 });
 
 test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {
