@@ -615,6 +615,32 @@ test('a real phone fix with fractional accuracy and sensor values is accepted an
   assert.equal((await call('/api/v5/public/chain/prod/verify')).body.data.ok, true);
 });
 
+test('public endpoints show neither the citizen GPS trail nor internal review events', async () => {
+  const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const jpegBytes = Buffer.from(JPEG.split(',')[1], 'base64');
+  const { nonce } = (await call('/api/v5/capture/nonce', { token: device, body: { action: 'OVERVIEW', evidenceDigest: createHash('sha256').update(jpegBytes).digest('hex') } })).body.data;
+  const trail = [{ lat: -6.20101, lon: 106.85101, accuracyM: 6, timestamp: Date.now() - 2_000, speedMps: 0, altitudeM: 20, headingDeg: 90, sequence: 1 }];
+  const shotRes = await call('/api/v5/evidence', { token: device, body: { nonce, image: JPEG, kind: 'OVERVIEW', gps: AT, gpsSamples: trail, motionSamples: 1, clientTime: new Date().toISOString() } });
+  assert.equal(shotRes.status, 200, JSON.stringify(shotRes.body));
+  const evidenceId = shotRes.body.data.id as string;
+  const sent = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -6.2011, lon: 106.8511, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  // A reviewer opens the original: an internal audit event the public must not see.
+  assert.equal((await fetch(`${base}/api/v5/evidence/${evidenceId}/original`, { headers: { 'x-v5-session': await login('ACC-COORD'), 'x-v6-pin': TEST_PIN } })).status, 200);
+
+  const meta = await call(`/api/v5/evidence/${evidenceId}`);
+  assert.equal(meta.status, 200);
+  const text = JSON.stringify(meta.body);
+  for (const hidden of ['gpsSamples', '"gps"', 'clientTime', 'usedByCaseId', 'checks', 'warnings', 'phash', '106.851', '-6.201']) assert.equal(text.includes(hidden), false, `public evidence metadata exposes ${hidden}`);
+  assert.equal(meta.body.data.imageUrl, `/api/v5/evidence/${evidenceId}/image`);
+
+  const track = await call(`/api/v5/public/track/${sent.body.data.publicCode}`);
+  const types = (track.body.data.timeline as { type: string; label: string }[]).map((e) => e.type);
+  assert.ok(types.includes('case.submitted'));
+  for (const type of types) assert.doesNotMatch(type, /^(location|location_integrity|evidence|routing)\.|risk|fraud|idempotency/, `public timeline shows ${type}`);
+  for (const e of track.body.data.timeline as { type: string; label: string }[]) assert.notEqual(e.label, e.type, `${e.type} has no public label`);
+});
+
 test('a report the server cannot finish answers 500 JSON and the process keeps serving', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const evidenceId = await shot(device, 'forced-failure', 'OVERVIEW');

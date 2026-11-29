@@ -182,7 +182,9 @@ export function publicCaseView(c: V5Case, now: string, events: ChainEvent[] = []
     complaintDraftAvailable: ladder.level === 'COMPLAINT' || !c.agencyId,
     handledBy: c.handledBy,
     now,
-    timeline: events.filter((e) => e.type !== 'case.screening_started').map((e) => ({ type: e.type, label: EVENT_LABEL[e.type] ?? e.type, at: e.server_received_at, role: e.actor.role, hash: e.event_hash.slice(0, 12), state: e.refs.next_state ? V5_STATE_LABELS[e.refs.next_state as keyof typeof V5_STATE_LABELS]?.en ?? null : null }))
+    // Only event types with a public label: location checks, risk reviews, original-photo access and
+    // other internal events stay with staff, and no raw code reaches the citizen.
+    timeline: events.filter((e) => e.type !== 'case.screening_started' && Object.hasOwn(EVENT_LABEL, e.type)).map((e) => ({ type: e.type, label: EVENT_LABEL[e.type] ?? e.type, at: e.server_received_at, role: e.actor.role, hash: e.event_hash.slice(0, 12), state: e.refs.next_state ? V5_STATE_LABELS[e.refs.next_state as keyof typeof V5_STATE_LABELS]?.en ?? null : null }))
   };
 }
 
@@ -431,8 +433,9 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   router.get('/api/v5/evidence/:id', (req, res) => {
     const r = capture.get(req.params.id);
     if (!r || (r.usedByCaseId && store.caseDeletion(r.usedByCaseId))) return sendFail(res, 404, 'NOT_FOUND', 'Photo not found.');
-    const { ownerId: _owner, sha256OriginalEnc: _enc, gps: _gps, clipEmbedding: _clip, ...view } = r;
-    res.json({ success: true, data: { ...view, imageUrl: `/api/v5/evidence/${r.id}/image` } });
+    // Public and unauthenticated (evidence ids are on public pages): an allowlist, never the record.
+    // The GPS trail, client time, checks, case link and hashes stay with staff (review-detail).
+    res.json({ success: true, data: { id: r.id, kind: r.kind, stage: r.stage, captureTrust: r.captureTrust, sha256Public: r.sha256Public, receivedAt: r.receivedAt, privacy: r.privacy, imageUrl: `/api/v5/evidence/${r.id}/image` } });
   });
 
   // ---- Routing and map ----------------------------------------------------------------------
