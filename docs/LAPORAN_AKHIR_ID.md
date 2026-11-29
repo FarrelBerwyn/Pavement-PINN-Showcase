@@ -200,8 +200,11 @@ Semua bukti ada di folder `verification/` (ringkasan: `verification/RINGKASAN.md
 
 **Perlu keputusan pemilik**
 - Setelah server mati mendadak, kunci "satu proses" harus dihapus manual. Ini sengaja dan dites. Di Docker artinya container terus restart sampai pengelola bertindak (langkahnya di `HANDOFF_VPS_ID.md` §8). Apakah ingin pembersihan otomatis yang aman?
+  → **Keputusan pemilik (Putaran 3): ya, pemulihan otomatis yang aman.** Dikerjakan, lihat bagian Putaran 3.
 - Sekitar 45 handler lama di `server/routes/*` belum punya penanganan error async. Bug di sana bisa mematikan proses; Docker akan menyalakannya lagi.
+  → **Keputusan pemilik (Putaran 3): bungkus semuanya.** Dikerjakan, lihat bagian Putaran 3.
 - Warga melihat catatan netral "Pemeriksaan lokasi oleh server" setelah mengirim laporan (diputuskan di putaran 1 mengikuti tes CI dan dokumentasi). Mohon dikonfirmasi.
+  → **Keputusan pemilik (Putaran 3): DIPERTAHANKAN** (dikonfirmasi pemilik). Catatan tetap tampil apa adanya (`src/features/community-reports/ReportRoadIssueCard.tsx`, `docs/CEK_MANUAL_ID.md` langkah warga); tidak ada perubahan kode.
 - Paket data harga asli masih dibutuhkan untuk 4 tes yang dilewati dan pilihan dua harga AC-WC Karawang.
 
 ## 6. Link
