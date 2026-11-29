@@ -212,3 +212,36 @@ Semua bukti ada di folder `verification/` (ringkasan: `verification/RINGKASAN.md
 - Repo: https://github.com/muhammadkiro516-netizen/pavement-pinn
 - Run CI terakhir sebelum bagian ini ditulis (commit `0477c56`, hijau): https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46212583823
 - Tag: `v1.0.0-rc1` — https://github.com/muhammadkiro516-netizen/pavement-pinn/tree/v1.0.0-rc1
+
+# Putaran 3 — 29 November 2026
+
+Mengerjakan keputusan pemilik atas bagian 5 Putaran 2. Setiap butir: lint, `npm test`, build lulus → commit kecil → push → CI hijau.
+
+| # | Butir | Status | Keterangan | Commit · CI |
+| --- | --- | --- | --- | --- |
+| 1 | Kunci satu-proses pulih otomatis yang aman | Selesai | Kunci basi dihapus otomatis **hanya bila terbukti** pemiliknya sudah berhenti, dan selalu di host/container yang sama: PID tercatat tidak berjalan; atau PID tercatat = PID proses ini sendiri (PID 1 di container yang di-restart) dan kunci ditulis sebelum proses ini mulai; atau boot id Linux berubah (mesin reboot). Kunci dari host/container lain, kunci versi lama tanpa nama host, kunci rusak, atau pemilik yang masih hidup → tetap menolak start. Dua proses tidak bisa "memulihkan" bersamaan (kunci kedua `.recovery`). Setiap pemulihan tercatat di log: `RECOVERED a stale single-instance lock … Previous owner: pid=… hostname=…`. `HANDOFF_VPS_ID.md` §8 ditulis ulang. | `8b0158c` · [46213842428](https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46213842428) |
+| 2 | Penanganan error handler async | Selesai | 71 handler async di `server/routes/*` (perkiraan awal ±45) dibungkus `asyncRoute`, seperti v5/v6. Error handler global baru menjawab JSON 500 tanpa stack trace; error pembacaan body (JSON rusak 400, terlalu besar 413, terkompresi 415) tetap memakai kodenya, kini dalam JSON. | `2ddfdfc` · [46214060561](https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46214060561) |
+| 3 | Catatan "Pemeriksaan lokasi oleh server" untuk warga | Dipertahankan | Keputusan pemilik: **DIPERTAHANKAN** (dikonfirmasi pemilik). Tidak ada perubahan kode; keputusan ditandai di bagian 5 Putaran 2. | `542a542` · [46214106544](https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46214106544) |
+| 4 | `npm run verify:all` sekali lagi | Selesai | **10/10 tahap, 16/16 alur LULUS** pada kode Putaran 3. Tahap ketahanan kini membuktikan: server dimatikan paksa (SIGKILL) → start berikutnya pulih sendiri dan mencatatnya di log; server kedua yang hidup bersamaan tetap ditolak; data dan rantai audit utuh. | `ccfdb84` · [46214561883](https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46214561883) |
+| 5 | Tag `v1.0.0-rc2` dan laporan ini | Selesai | Tag dibuat pada commit laporan ini dan dipush (tanpa GitHub Release). | lihat di bawah |
+
+**Tes baru**
+- `tests/unit/file-store-guard.test.ts` (11): setiap kasus kunci, termasuk "dua proses hidup bersamaan → yang kedua ditolak, kunci tidak disentuh" dan "lima proses berebut kunci basi yang sama → tepat satu yang jalan, pemulihan tercatat sekali".
+- `tests/integration/multi-port-runtime.test.ts` (+1): server sungguhan di-SIGKILL → start berikutnya pulih dan mencatatnya di log.
+- `tests/integration/async-route-errors.test.ts` (3): pemeriksaan kode "tidak ada handler async tanpa `asyncRoute`" di seluruh `server/`; proses server terpisah dengan handler yang gagal → JSON 500 tanpa detail, proses tetap hidup dan tetap melayani; error sinkron dan body rusak → JSON tanpa stack trace. Sudah dicek: tanpa pembungkus, tes ini gagal.
+
+**Angka tes**
+
+| Pemeriksaan | Akhir Putaran 2 | Akhir Putaran 3 |
+| --- | --- | --- |
+| `npm test` (Node) | 745 tes: 741 lulus, 4 dilewati | 760 tes: 756 lulus, 4 dilewati, 0 gagal |
+| `pytest` (Python) | 101 lulus | 101 lulus |
+| Playwright | 37 lulus (6 + 13 + 18) | 37 lulus (6 + 13 + 18) |
+| `npm run verify:all` | 10/10 tahap, 16/16 alur | 10/10 tahap, 16/16 alur |
+
+**Yang masih tersisa**: sama seperti Putaran 2 bagian 5 "Perlu cek manual" (kamera/GPS HP sungguhan, Android native, `docker compose build` di VPS, QR cetak, OpenTimestamps publik, aksesibilitas) dan paket data harga asli (4 tes dilewati). Tidak ada keputusan pemilik yang tersisa. Satu catatan untuk pengelola VPS: pemulihan otomatis hanya berlaku untuk container yang sama (di-restart oleh `restart: unless-stopped`); container yang dibuat ulang setelah crash tetap perlu langkah manual di `HANDOFF_VPS_ID.md` §8, dan service `app` tidak boleh diberi `hostname:` tetap.
+
+**Link**
+- Repo: https://github.com/muhammadkiro516-netizen/pavement-pinn
+- Run CI terakhir untuk kode dan bukti Putaran 3 (commit `ccfdb84`, hijau): https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46214561883
+- Tag: `v1.0.0-rc2` — https://github.com/muhammadkiro516-netizen/pavement-pinn/tree/v1.0.0-rc2
