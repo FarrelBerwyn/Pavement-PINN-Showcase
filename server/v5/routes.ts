@@ -103,10 +103,14 @@ class Sessions {
 
   read(token: string | undefined): SessionClaims | null {
     if (!token) return null;
-    const [body, sig] = token.split('.');
+    // Exactly body.signature, and the signature in its one canonical spelling: base64url decoding is
+    // lenient (extra parts, spare bits in the last character), which let one token appear as many.
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [body, sig] = parts;
     if (!body || !sig) return null;
-    const expected = createHmac('sha256', this.key).update(body).digest();
-    const given = Buffer.from(sig, 'base64url');
+    const expected = Buffer.from(createHmac('sha256', this.key).update(body).digest('base64url'));
+    const given = Buffer.from(sig);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
     const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionClaims;
     return claims.exp > Date.now() ? claims : null;
@@ -253,13 +257,24 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   const roads = () => (loadedRegistry ??= new RoadRegistry());
   const registry = { officeContact: (id: string) => roads().officeContact(id), areaRings: (name: string) => roads().areaRings(name), decide: (...args: Parameters<RoadRegistry['decide']>) => roads().decide(...args), segmentsInBox: (...args: Parameters<RoadRegistry['segmentsInBox']>) => roads().segmentsInBox(...args), nearestRoadDistanceM: (...args: Parameters<RoadRegistry['nearestRoadDistanceM']>) => roads().nearestRoadDistanceM(...args), get version() { return roads().version; }, get available() { return roads().available; } } as RoadRegistry;
   const writeLimit = rateLimit('v5-write', 240, 60_000);
-  const durableLimit = (name: string, fallback: number) => sharedRateLimit(
+  // Unauthenticated reads: a whole-chain verification hashes the full log, so it gets a tighter limit
+  // than the light public pages (a map view loads many thumbnails).
+  const publicHeavyLimit = rateLimit('v5-public-heavy', 60, 60_000);
+  const publicReadLimit = rateLimit('v5-public-read', 600, 60_000);
+  // Buckets follow the VERIFIED session (anonymous callers: their IP). The raw header used to be the
+  // key, so any made-up or re-spelled token opened a fresh bucket. Issuing device sessions is always
+  // per IP, or each new token would buy the next one a new bucket.
+  const limitKey = (perIpOnly: boolean) => (req: Request) => {
+    const claims = perIpOnly ? null : sessions.read(req.get('x-v5-session') ?? undefined);
+    return claims ? `session:${claims.kind}:${claims.id}` : `ip:${req.ip ?? 'unknown'}`;
+  };
+  const durableLimit = (name: string, fallback: number, perIpOnly = false) => sharedRateLimit(
     path.join(dir, 'rate-limits.json'), name,
     Math.max(1, Number.parseInt(process.env[`V5_${name.toUpperCase()}_LIMIT`] ?? '', 10) || fallback),
     60_000,
-    (req) => `${req.ip ?? 'unknown'}:${req.get('x-v5-session') ?? 'anonymous'}`
+    limitKey(perIpOnly)
   );
-  const sessionIssueLimit = durableLimit('session-issue', 10);
+  const sessionIssueLimit = durableLimit('session-issue', 10, true);
   const evidenceLimit = durableLimit('evidence-upload', 30);
   const caseSubmissionLimit = durableLimit('case-submit', 10);
   // This projection is intentionally narrower than reviewer evidence: no coordinates, score,
@@ -401,7 +416,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   }));
 
   // Public derivative only: blurred, EXIF-free. The original is never served.
-  router.get('/api/v5/evidence/:id/image', (req, res) => {
+  router.get('/api/v5/evidence/:id/image', publicReadLimit, (req, res) => {
     const record = capture.get(req.params.id);
     if (!record || (record.usedByCaseId && store.caseDeletion(record.usedByCaseId))) return sendFail(res, 404, 'NOT_FOUND', 'Photo not found.');
     const file = capture.imagePath(req.params.id);
@@ -430,7 +445,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.type('jpeg').send(original);
   });
 
-  router.get('/api/v5/evidence/:id', (req, res) => {
+  router.get('/api/v5/evidence/:id', publicReadLimit, (req, res) => {
     const r = capture.get(req.params.id);
     if (!r || (r.usedByCaseId && store.caseDeletion(r.usedByCaseId))) return sendFail(res, 404, 'NOT_FOUND', 'Photo not found.');
     // Public and unauthenticated (evidence ids are on public pages): an allowlist, never the record.
@@ -456,7 +471,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     };
   };
 
-  router.get('/api/v5/routing/resolve', (req, res) => {
+  router.get('/api/v5/routing/resolve', publicReadLimit, (req, res) => {
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return sendFail(res, 400, 'VALIDATION', 'Latitude and longitude are required.');
@@ -465,13 +480,13 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.json({ success: true, data: { ...decision, handledBy: handledBy(decision, workspaces.routeAgency(decision)?.id ?? null) } });
   });
 
-  router.get('/api/v5/public/segments', (req, res) => {
+  router.get('/api/v5/public/segments', publicReadLimit, (req, res) => {
     const box = String(req.query.bbox ?? '').split(',').map(Number);
     if (box.length !== 4 || box.some((n) => !Number.isFinite(n))) return sendFail(res, 400, 'VALIDATION', 'bbox must be south,west,north,east.');
     res.json({ success: true, data: registry.segmentsInBox(box[0], box[1], box[2], box[3]) });
   });
 
-  router.get('/api/v5/public/cases', (_req, res) => {
+  router.get('/api/v5/public/cases', publicReadLimit, (_req, res) => {
     const now = new Date().toISOString();
     res.json({ success: true, data: store.list().filter((c) => c.state && c.state !== 'MERGED').map((c) => ({ publicCode: c.publicCode, lat: c.location.latE6 / 1e6, lon: c.location.lonE6 / 1e6, state: c.state, repaired: c.state === 'MONITORING' || (c.state === 'CLOSED' && c.closureReason === 'MONITORING_COMPLETE'), stateLabel: V5_STATE_LABELS[c.state!].en, photoId: c.evidence.find((e) => e.kind === 'OVERVIEW' || e.kind === 'TRACE_POINT')?.id ?? null, damageClass: c.damageClass, hazard: c.hazard, ladderLevel: ladderStatus(c, now).level })) });
   });
@@ -716,7 +731,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     return { actor, c, sessionHash: createHash('sha256').update(token).digest('hex') };
   };
 
-  router.post('/api/v5/cases/:id/location-integrity/challenge', locationIntegrityIdempotency, (req, res) => {
+  router.post('/api/v5/cases/:id/location-integrity/challenge', writeLimit, locationIntegrityIdempotency, (req, res) => {
     const owned = ownedCitizenCase(req, res);
     if (!owned) return;
     const purpose = req.body?.purpose;
@@ -741,7 +756,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.json({ success: true, data: { assessment, challenge: { challengeId, nonce, expiresAt } } });
   });
 
-  router.post('/api/v5/cases/:id/location-integrity/response', locationIntegrityIdempotency, (req, res) => {
+  router.post('/api/v5/cases/:id/location-integrity/response', writeLimit, locationIntegrityIdempotency, (req, res) => {
     const owned = ownedCitizenCase(req, res);
     if (!owned) return;
     const body = req.body ?? {};
@@ -1164,7 +1179,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.json({ success: true, data: { events: store.eventsFor(found.c.id, found.c.chainId), verify: store.verify(found.c.chainId) } });
   });
 
-  router.get('/api/v5/public/track/:code', (req, res) => {
+  router.get('/api/v5/public/track/:code', publicReadLimit, (req, res) => {
     const c = store.byPublicCode(req.params.code);
     if (!c) return sendFail(res, 404, 'NOT_FOUND', 'No report has this code.');
     res.json({ success: true, data: publicCaseView(c, caseNow(c), store.eventsFor(c.id, c.chainId)) });
@@ -1189,7 +1204,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   });
 
   // C-9: only logged facts, neutral wording, never sent automatically.
-  router.get('/api/v5/public/track/:code/complaint-draft', (req, res) => {
+  router.get('/api/v5/public/track/:code/complaint-draft', publicReadLimit, (req, res) => {
     const c = store.byPublicCode(req.params.code);
     if (!c) return sendFail(res, 404, 'NOT_FOUND', 'No report has this code.');
     const ladder = ladderStatus(c, caseNow(c));
@@ -1210,7 +1225,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.send(text);
   });
 
-  router.get('/api/v5/public/chain/:chainId/verify', (req, res) => {
+  router.get('/api/v5/public/chain/:chainId/verify', publicHeavyLimit, (req, res) => {
     const chainId = req.params.chainId as ChainId;
     if (chainId !== 'prod') return sendFail(res, 404, 'NOT_FOUND', 'Unknown chain.');
     res.json({ success: true, data: store.verify(chainId) });
@@ -1299,7 +1314,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     res.type('application/pdf').send(fs.readFileSync(d.filePath));
   });
 
-  router.get('/api/v5/public/verify/:docId', (req, res) => {
+  router.get('/api/v5/public/verify/:docId', publicHeavyLimit, (req, res) => {
     const d = store.document(req.params.docId);
     if (!d) return sendFail(res, 404, 'NOT_FOUND', 'No document has this ID.');
     const chain = store.verify(d.snapshot.chainId as ChainId);
