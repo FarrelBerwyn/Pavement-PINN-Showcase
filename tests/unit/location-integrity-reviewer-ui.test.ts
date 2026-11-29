@@ -61,9 +61,11 @@ test('review panel presents assessment evidence, limits, user explanation and re
   assert.match(markup, /Saya memakai emulator untuk pengujian/);
   assert.match(markup, /assessment-previous/);
   assert.match(markup, /Permintaan recheck dicatat/);
-  assert.match(markup, /bukan keputusan fraud/);
+  assert.match(markup, /bukan penilaian terhadap pelapor/);
   assert.match(markup, /bukan bukti lokasi fisik/);
-  assert.match(markup, /Bukan probabilitas fraud/);
+  assert.match(markup, /Bukan peluang kesalahan pelapor/);
+  // Neutral wording (CLAUDE.md): even a negated accusation word is not shown.
+  assert.doesNotMatch(markup, /fraud|curang|pasti/i);
 });
 
 test('review actions are restricted to the authorized server action list and are version-bound', () => {

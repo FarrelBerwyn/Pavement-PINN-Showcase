@@ -174,7 +174,7 @@ export function ReviewerLocationIntegrity({
       </header>
 
       <p className="mb-4 text-sm text-ink-2">
-        Sinyal perangkat adalah klaim teknis untuk membantu pemeriksaan. Sinyal ini bukan bukti lokasi fisik, bukan keputusan fraud, dan tidak memicu penolakan otomatis.
+        Sinyal perangkat adalah klaim teknis untuk membantu pemeriksaan. Sinyal ini bukan bukti lokasi fisik, bukan penilaian terhadap pelapor, dan tidak memicu penolakan otomatis.
       </p>
 
       <section aria-labelledby="location-integrity-evidence-title" className="mb-5 rounded-lg border border-line-subtle bg-panel p-4">
@@ -188,7 +188,7 @@ export function ReviewerLocationIntegrity({
           <div><dt className="text-ink-3">Waktu diterima server</dt><dd>{assessment.receivedAt ?? 'Tidak tersedia'}</dd></div>
           <div className="sm:col-span-2"><dt className="text-ink-3">Waktu tangkapan client (tidak tepercaya)</dt><dd>{assessment.capturedAt ?? 'Tidak tersedia'}</dd></div>
         </dl>
-        {assessment.riskSummary && <p className="mt-3 text-sm">Ringkasan routing server: {assessment.riskSummary.reviewRouting ?? 'Tidak tersedia'} · level {assessment.riskSummary.level ?? 'Tidak tersedia'}{assessment.riskSummary.score === undefined ? '' : ` · skor ${assessment.riskSummary.score}`}. Bukan probabilitas fraud.</p>}
+        {assessment.riskSummary && <p className="mt-3 text-sm">Ringkasan routing server: {assessment.riskSummary.reviewRouting ?? 'Tidak tersedia'} · level {assessment.riskSummary.level ?? 'Tidak tersedia'}{assessment.riskSummary.score === undefined ? '' : ` · skor ${assessment.riskSummary.score}`}. Bukan peluang kesalahan pelapor.</p>}
 
         <h4 className="mb-2 mt-4 font-medium">Sinyal yang tersedia</h4>
         <dl className="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">

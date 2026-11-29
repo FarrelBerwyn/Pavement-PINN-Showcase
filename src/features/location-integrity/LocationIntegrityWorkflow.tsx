@@ -181,7 +181,7 @@ function statusCopy(status: LocationIntegrityStatus): { title: string; message: 
   switch (status) {
     case 'NORMAL_SIGNAL': return {
       title: 'Tidak ada mock flag yang dilaporkan',
-      message: 'Pemeriksaan yang tersedia tidak melaporkan indikator mock-location. Ini bukan bukti bahwa lokasi fisik pasti asli.',
+      message: 'Pemeriksaan yang tersedia tidak melaporkan indikator mock-location. Ini belum membuktikan lokasi fisik.',
       tone: 'border-sky-500/40 bg-sky-500/10 text-sky-100'
     };
     case 'MOCK_DETECTED': return {
@@ -191,7 +191,7 @@ function statusCopy(status: LocationIntegrityStatus): { title: string; message: 
     };
     case 'SUSPICIOUS': return {
       title: 'Kualitas atau kebaruan lokasi perlu diperiksa',
-      message: 'Akurasi atau waktu lokasi belum memenuhi kriteria pemeriksaan. Kondisi ini bukan bukti Fake GPS atau fraud.',
+      message: 'Akurasi atau waktu lokasi belum memenuhi kriteria pemeriksaan. Kondisi ini bukan bukti Fake GPS dan bukan penilaian terhadap pelapor.',
       tone: 'border-amber-500/40 bg-amber-500/10 text-amber-100'
     };
     case 'SIGNAL_UNAVAILABLE': return {
@@ -294,7 +294,7 @@ export function LocationIntegrityWorkflow({ workflowId, api, initialAssessment =
     setState({ ...state, busy: 'continue', message: null });
     try {
       const response = api.continueWithReview ? await api.continueWithReview(workflowId, previous.assessment) : null;
-      setState({ ...previous, busy: null, message: response?.message || 'Pemeriksaan diteruskan sesuai alur PINN. Sinyal ini bukan keputusan fraud.' });
+      setState({ ...previous, busy: null, message: response?.message || 'Pemeriksaan diteruskan sesuai alur PINN. Sinyal ini bukan penilaian terhadap pelapor.' });
       onContinue(previous.assessment);
     } catch (error) {
       const mapped = errorState(error);

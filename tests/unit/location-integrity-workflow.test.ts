@@ -104,9 +104,9 @@ test('alternative verification requires an explicit server response and cannot m
 
 test('renders neutral accessible content for each server status without an automatic rejection path', () => {
   const cases = [
-    ['NORMAL_SIGNAL', 'Tidak ada mock flag yang dilaporkan', 'bukan bukti bahwa lokasi fisik pasti asli'],
+    ['NORMAL_SIGNAL', 'Tidak ada mock flag yang dilaporkan', 'belum membuktikan lokasi fisik'],
     ['MOCK_DETECTED', 'Perangkat melaporkan indikator mock-location', 'belum membuktikan penyalahgunaan'],
-    ['SUSPICIOUS', 'Kualitas atau kebaruan lokasi perlu diperiksa', 'bukan bukti Fake GPS atau fraud'],
+    ['SUSPICIOUS', 'Kualitas atau kebaruan lokasi perlu diperiksa', 'bukan bukti Fake GPS dan bukan penilaian terhadap pelapor'],
     ['SIGNAL_UNAVAILABLE', 'Pemeriksaan lokasi tidak tersedia', 'tidak dianggap sebagai sinyal normal']
   ] as const;
   for (const [status, title, copy] of cases) {
@@ -150,4 +150,17 @@ test('starts in an accessible loading state while the parent adapter resolves an
 test('exposes typed session-expiry errors for the host application to route through sign-in', () => {
   const error = new LocationIntegrityApiError('SESSION_EXPIRED', 'expired');
   assert.equal(error.code, 'SESSION_EXPIRED');
+});
+
+test('location-integrity screens pass the banned-word check, negations included (CLAUDE.md neutral wording)', async () => {
+  const fs = await import('node:fs');
+  const { bannedWordsIn } = await import('../../src/domain/v5/wording');
+  for (const file of ['LocationIntegrityWorkflow.tsx', 'ReviewerLocationIntegrity.tsx', 'ProfessionalLocationIntegrityPanel.tsx', 'FakeGpsWarningModal.tsx']) {
+    const source = fs.readFileSync(`src/features/location-integrity/${file}`, 'utf8');
+    // Only user-visible Indonesian/English copy in quotes and JSX text, not identifiers like fraudReview.
+    const copy = [...source.matchAll(/'([^'\n]{12,})'|>([^<>{}\n]{12,})</g)].map((m) => m[1] ?? m[2]).filter((t) => / /.test(t));
+    // bannedWordsIn matches whole words; inflected forms such as "kecurangan" are checked as substrings too.
+    const hits = copy.flatMap((t) => [...bannedWordsIn(t), ...(t.match(/curang|fraud|korups|penipu|palsu/gi) ?? [])].map((w) => `${w}: ${t}`));
+    assert.deepEqual(hits, [], file);
+  }
 });
