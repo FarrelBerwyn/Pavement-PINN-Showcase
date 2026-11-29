@@ -36,8 +36,13 @@ function startInference(): ChildProcess {
   children.push(p);
   return p;
 }
-function startApp(dataDir: string, extra: Record<string, string> = {}): ChildProcess {
-  const p = spawn(process.execPath, ['dist/server.cjs'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, DATA_DIR: dataDir, PORT: String(APP), VITE_BASE_PATH: '/', NODE_ENV: 'production', NODE_TEST_CONTEXT: 'resilience', DEMO_AUTH: 'false', SESSION_SECRET: secret, INFERENCE_URL: `http://127.0.0.1:${PY}`, ...extra } });
+function appEnv(dataDir: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return { ...process.env, DATA_DIR: dataDir, PORT: String(APP), VITE_BASE_PATH: '/', NODE_ENV: 'production', NODE_TEST_CONTEXT: 'resilience', DEMO_AUTH: 'false', SESSION_SECRET: secret, INFERENCE_URL: `http://127.0.0.1:${PY}`, ...extra };
+}
+/** `output`, when given, collects the server's stdout + stderr (e.g. to read the lock-recovery log line). */
+function startApp(dataDir: string, extra: Record<string, string> = {}, output?: { text: string }): ChildProcess {
+  const p = spawn(process.execPath, ['dist/server.cjs'], { cwd: ROOT, stdio: output ? ['ignore', 'pipe', 'pipe'] : 'ignore', env: appEnv(dataDir, extra) });
+  if (output) for (const s of [p.stdout, p.stderr]) s?.on('data', (c: Buffer) => { output.text += c.toString(); });
   children.push(p);
   return p;
 }
@@ -92,16 +97,21 @@ async function main() {
     const chainBefore = (await call('/api/v5/public/chain/prod/verify')).body.data;
     await kill(app, 'SIGKILL');
     await waitDown(`${BASE}/api/health`);
-    // By design (tests/integration/multi-port-runtime.test.ts) a lock left by a crashed process is not
-    // guessed stale: the next start refuses and names the lock. The operator confirms nothing runs,
-    // removes it (docs/HANDOFF_VPS_ID.md), and starts again.
-    const refused = spawnSync(process.execPath, ['dist/server.cjs'], { cwd: ROOT, encoding: 'utf8', timeout: 30_000, env: { ...process.env, DATA_DIR: dataDir, PORT: String(APP), VITE_BASE_PATH: '/', NODE_ENV: 'production', NODE_TEST_CONTEXT: 'resilience', DEMO_AUTH: 'false', SESSION_SECRET: secret } });
+    // The killed server left its lock behind. Same host, recorded PID no longer running: the next
+    // start proves the lock stale, removes it and logs that (server/runtime/fileStoreGuard.ts).
     const lockPath = path.join(fs.realpathSync(dataDir), '.pavement-pinn-single-instance.lock');
-    must(refused.status !== 0 && /stale lock/.test(`${refused.stdout}${refused.stderr}`), `restart after a crash should refuse and name the stale lock (exit ${refused.status})`);
-    must(fs.existsSync(lockPath), 'the stale lock is kept for inspection');
-    fs.rmSync(lockPath);
-    app = startApp(dataDir);
+    must(fs.existsSync(lockPath), 'SIGKILL leaves the lock behind');
+    const crashedPid = JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid;
+    const restartLog = { text: '' };
+    app = startApp(dataDir, {}, restartLog);
     await waitUp(`${BASE}/api/health`, 'app after restart');
+    const recoveryLine = restartLog.text.split('\n').find((l) => l.includes('RECOVERED a stale single-instance lock')) ?? '';
+    must(recoveryLine.includes(`pid=${crashedPid}`) && /is not running/.test(recoveryLine), `restart should log the lock recovery: ${restartLog.text.slice(0, 600)}`);
+    must(JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === app.pid, 'the lock now belongs to the restarted server');
+    // A second server on the same data while the first runs is still refused, and nothing is removed.
+    const second = spawnSync(process.execPath, ['dist/server.cjs'], { cwd: ROOT, encoding: 'utf8', timeout: 30_000, env: appEnv(dataDir, { PORT: String(APP + 7) }) });
+    must(second.status !== 0 && /still running/.test(`${second.stdout}${second.stderr}`), `a second live server must be refused (exit ${second.status})`);
+    must(JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === app.pid, 'the refused start left the lock alone');
     const after = (await call(`/api/v5/cases/${caseId}`, undefined, token, om.pin));
     must(after.status === 200, `the session and the case survive the restart (HTTP ${after.status})`);
     must(after.body.data.state === before.state && after.body.data.version === before.version, `state/version changed: ${before.state}/${before.version} -> ${after.body.data.state}/${after.body.data.version}`);
@@ -111,7 +121,7 @@ async function main() {
     must(next.status === 200, `the case continues after the restart (HTTP ${next.status})`);
     const chainNext = (await call('/api/v5/public/chain/prod/verify')).body.data;
     must(chainNext.ok, 'chain after continuing');
-    return `kasus ${caseId}: setelah SIGKILL start pertama menolak dan menyebut kunci basi (sesuai desain); kunci dihapus operator; state ${before.state} v${before.version} utuh; rantai ${chainAfter.checked} event valid; transisi berikutnya HTTP 200; rantai ${chainNext.checked} event valid`;
+    return `kasus ${caseId}: setelah SIGKILL start berikutnya membuktikan kunci basi (PID ${crashedPid} tidak berjalan), menghapusnya dan mencatat di log; server kedua yang hidup bersamaan tetap ditolak; state ${before.state} v${before.version} utuh; rantai ${chainAfter.checked} event valid; transisi berikutnya HTTP 200; rantai ${chainNext.checked} event valid`;
   });
 
   await record('2. Kirim ulang dengan Idempotency-Key yang sama', async () => {

@@ -164,5 +164,6 @@ Following `docs/handoff/MISI_PUTARAN_2.md` (local); plain-language report in
 ### Still open
 * `docker compose build` not run (no Docker here).
 * After a crash the single-instance lock must be removed by hand (by design, tested); with Docker's
-  restart policy that means a restart loop until an operator acts — owner decision.
+  restart policy that means a restart loop until an operator acts — owner decision. *(Resolved in
+  Putaran 3: proven-stale locks recover automatically.)*
 * About 45 legacy async handlers in `server/routes/*` have no try/catch.

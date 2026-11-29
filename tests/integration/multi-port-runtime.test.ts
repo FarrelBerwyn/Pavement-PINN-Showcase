@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -68,6 +68,8 @@ test('a taken port makes startup fail and leaves its holder running', async (t) 
   assert.equal(await fetch(`http://127.0.0.1:${taken}/`).then((r) => r.text()), 'holder');
 });
 
+// A lock from an older version carries no hostname, so its owner cannot be proven stopped
+// (server/runtime/fileStoreGuard.ts): it must still fail closed.
 test('a stale data-directory lock fails closed and is preserved for operator inspection', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'pinn-ports-'));
   const lockPath = path.join(dir, '.pavement-pinn-single-instance.lock');
@@ -134,4 +136,42 @@ test('guard release preserves a lock file whose ownership token changed', (t) =>
   writeFileSync(guard.lockPath, JSON.stringify({ pid: process.pid, token: 'replacement-owner' }));
   guard.release();
   assert.equal(existsSync(guard.lockPath), true, 'a runtime must not unlink a lock it cannot prove it owns');
+});
+
+test('a lock left by a SIGKILLed server process is recovered by the next start, with a log line', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pinn-ports-crash-'));
+  const config = { ...loadServerConfig({ DATA_DIR: dir, NODE_ENV: 'test' } as NodeJS.ProcessEnv), host: '127.0.0.1', port: 0 };
+  const childCode = `
+    const { startServer } = require(${JSON.stringify(path.resolve('server/runtime/startServer.ts'))});
+    const { loadServerConfig } = require(${JSON.stringify(path.resolve('server/config/env.ts'))});
+    const config = { ...loadServerConfig({ DATA_DIR: process.argv[1], NODE_ENV: 'test' }), host: '127.0.0.1', port: 0 };
+    startServer({ config }).then(() => process.stdout.write('LOCK_HELD\\n')).catch((error) => { console.error(error); process.exit(1); });
+  `;
+  const child = spawn(process.execPath, ['-r', 'tsx/cjs', '-e', childCode, dir], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { child.kill('SIGKILL'); rmSync(dir, { recursive: true, force: true }); });
+  let output = '';
+  await new Promise<void>((resolve, reject) => {
+    child.stdout!.on('data', (c: Buffer) => { output += c.toString(); if (output.includes('LOCK_HELD')) resolve(); });
+    child.stderr!.on('data', (c: Buffer) => { output += c.toString(); });
+    child.once('exit', (code) => reject(new Error(`child exited early (${code}): ${output}`)));
+  });
+  const lockPath = path.join(realpathSync(dir), '.pavement-pinn-single-instance.lock');
+  const crashed = JSON.parse(readFileSync(lockPath, 'utf8'));
+  assert.equal(crashed.pid, child.pid);
+  child.removeAllListeners('exit');
+  await new Promise<void>((resolve) => { child.once('exit', () => resolve()); child.kill('SIGKILL'); });
+  assert.equal(existsSync(lockPath), true, 'SIGKILL leaves the lock behind');
+
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args.join(' ')); });
+  const restarted = await startServer({ config });
+  try {
+    const line = warnings.find((w) => w.includes('RECOVERED a stale single-instance lock')) ?? '';
+    assert.match(line, new RegExp(`pid=${child.pid}\\b`));
+    assert.match(line, /is not running/);
+    assert.equal(JSON.parse(readFileSync(lockPath, 'utf8')).pid, process.pid);
+  } finally {
+    await restarted.close();
+  }
+  assert.equal(existsSync(lockPath), false);
 });

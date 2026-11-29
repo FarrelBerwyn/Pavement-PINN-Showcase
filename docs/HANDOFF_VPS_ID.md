@@ -143,13 +143,39 @@ yang tidak dikenal versi lama, pulihkan cadangan yang dibuat sebelum update (§6
 ### Setelah server mati mendadak (crash, OOM, listrik)
 
 Server menyimpan kunci `data/.pavement-pinn-single-instance.lock` supaya dua proses tidak menulis data
-yang sama. Setelah mati mendadak, kunci itu **sengaja tidak dihapus otomatis**: start berikutnya
-menolak dengan pesan *"remove the stale lock manually"* dan container akan terus restart.
-Langkah aman (sudah diuji di `verification/logs/ketahanan.md`):
+yang sama. Kunci itu mencatat PID, nama host (di Docker: ID container), boot id Linux, dan waktu.
+Setelah mati mendadak, start berikutnya **menghapus kunci basi secara otomatis hanya bila terbukti**
+pemiliknya sudah tidak berjalan, dan selalu di host/container yang sama:
+
+| Keadaan kunci lama | Hasil |
+| --- | --- |
+| Host sama, PID tercatat tidak berjalan | dipulihkan otomatis |
+| Host sama, PID tercatat = PID proses baru (container yang di-restart, PID 1 lagi) dan kunci ditulis sebelum proses baru mulai | dipulihkan otomatis |
+| Host sama, boot id berubah (mesin sudah reboot) | dipulihkan otomatis |
+| PID tercatat masih berjalan (server lain hidup) | **ditolak** |
+| Host/container lain (mis. container kedua dengan volume `data/` yang sama) | **ditolak** |
+| Kunci rusak, atau dari versi lama tanpa nama host | **ditolak** |
+
+Setiap pemulihan tercatat di log app sebagai satu baris
+`[file-store-guard] RECOVERED a stale single-instance lock in … Previous owner: pid=… hostname=…`.
+Cek dengan `docker compose logs app | grep RECOVERED`. Dua pemulihan sekaligus dicegah oleh kunci kedua
+`….lock.recovery` (tes: lima proses berebut kunci basi yang sama → tepat satu yang jalan).
+
+Dengan `restart: unless-stopped`, container yang crash di-restart dengan ID yang sama, jadi pulih sendiri.
+**Jangan** memberi service `app` `hostname:` tetap atau `network_mode`/`uts: host`, dan jangan menjalankan
+dua container app pada `data/` yang sama: pemeriksaan "PID 1 = PID 1" hanya aman karena setiap
+container punya nama host sendiri.
+
+Bila start tetap ditolak (pesan *"remove the stale lock manually"*, misalnya container dibuat ulang
+dengan `docker compose up` setelah crash sehingga ID-nya berganti), lakukan langkah manual:
 
 1. `docker compose stop app` dan pastikan tidak ada proses app lain yang memakai `data/` (`docker ps`).
-2. Hapus kunci: `rm data/.pavement-pinn-single-instance.lock`.
+2. Hapus kunci: `rm data/.pavement-pinn-single-instance.lock` (dan `data/.pavement-pinn-single-instance.lock.recovery` bila ada).
 3. `docker compose start app`, lalu cek `/api/v5/public/chain/prod/verify` → `"ok": true`.
+
+Bukti: `tests/unit/file-store-guard.test.ts`, `tests/integration/multi-port-runtime.test.ts`, dan tahap
+ketahanan `verification/logs/ketahanan.md` (server di-SIGKILL → start berikutnya pulih otomatis,
+server kedua yang hidup bersamaan ditolak).
 
 ## 9. Yang DILARANG
 
