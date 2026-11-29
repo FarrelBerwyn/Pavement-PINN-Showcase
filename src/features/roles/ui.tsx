@@ -2,10 +2,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pavi, type PaviMood } from '../../components/brand/Pavi';
 import type { V5Role } from '../../domain/v5/model';
+import { INPUT_NO_MARKER_LABEL } from '../../domain/v5/measurementLabel';
 
-export type ChipKind = 'MEASURED' | 'OFFICIAL' | 'INPUT' | 'ASSUMED' | 'AI_ESTIMATE' | 'TODO_VERIFY' | 'COMPUTED' | 'NOT_MEASURED';
+export type ChipKind = 'MEASURED' | 'OFFICIAL' | 'INPUT' | 'INPUT_NO_MARKER' | 'ASSUMED' | 'AI_ESTIMATE' | 'TODO_VERIFY' | 'COMPUTED' | 'NOT_MEASURED';
 
-const CHIP_TEXT: Record<ChipKind, string> = { MEASURED: 'terukur', OFFICIAL: 'resmi', INPUT: 'diisi petugas', ASSUMED: 'perkiraan', AI_ESTIMATE: 'perkiraan AI', TODO_VERIFY: 'belum dipastikan', COMPUTED: 'dihitung', NOT_MEASURED: 'belum diukur' };
+const CHIP_TEXT: Record<ChipKind, string> = { MEASURED: 'terukur', OFFICIAL: 'resmi', INPUT: 'diisi petugas', INPUT_NO_MARKER: INPUT_NO_MARKER_LABEL, ASSUMED: 'perkiraan', AI_ESTIMATE: 'perkiraan AI', TODO_VERIFY: 'belum dipastikan', COMPUTED: 'dihitung', NOT_MEASURED: 'belum diukur' };
 
 /** The small label beside every number. */
 export function Chip({ kind, title }: { kind: ChipKind; title?: string }) {

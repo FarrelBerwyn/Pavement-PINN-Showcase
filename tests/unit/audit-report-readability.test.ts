@@ -48,3 +48,24 @@ test('the PDF verification link includes the deployment base path', () => {
     else process.env.VITE_BASE_PATH = previous;
   }
 });
+
+test('a size typed without a marker card is the inspector input, never labelled as an AI estimate', async () => {
+  const { buildPlaceholders } = await import('../../server/v5/documents');
+  const { caseAt } = await import('../helpers/v5Fixtures');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createElement } = await import('react');
+  const { Chip } = await import('../../src/features/roles/ui');
+  const render = (areaStatus: 'MEASURED' | 'AI_ESTIMATE') => {
+    const c = caseAt('INSPECTION_VERIFIED');
+    c.inspection = { ...c.inspection!, areaStatus };
+    return buildPlaceholders({ docId: 'DOC-X-v1', version: 1, supersedes: null, c, events: [], evidenceHashes: [], snapshot: { chainId: 'prod', firstSeq: 1, lastSeq: 1, root: '0'.repeat(64), period: 'p', time: '2026-11-01T03:00:00.000Z' }, verifyUrl: 'https://x/v/DOC-X-v1', authorityAddress: '-', authorityContact: '-' }, 'data:image/png;base64,').measurement_table;
+  };
+  const typed = render('AI_ESTIMATE');
+  assert.match(typed, /Panjang kerusakan/);
+  assert.equal((typed.match(/MASUKAN – tanpa kartu penanda/g) ?? []).length, 3, 'length, width and area');
+  assert.doesNotMatch(typed, /PERKIRAAN AI/);
+  const marked = render('MEASURED');
+  assert.equal((marked.match(/TERUKUR/g) ?? []).length, 4, 'length, width, area and depth');
+  assert.doesNotMatch(marked, /tanpa kartu penanda/);
+  assert.match(renderToStaticMarkup(createElement(Chip, { kind: 'INPUT_NO_MARKER' })), /MASUKAN – tanpa kartu penanda/);
+});

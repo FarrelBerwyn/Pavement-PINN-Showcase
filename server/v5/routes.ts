@@ -973,7 +973,8 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
         lengthM: i.lengthMm / 1000,
         widthM: i.widthMm / 1000,
         depthCm: i.depthMmTyped ? i.depthMmTyped / 10 : null,
-        sizeStatus: i.areaStatus === 'MEASURED' ? 'MEASURED' : 'AI_ESTIMATE',
+        // A typed size is the inspector's input; it was labelled AI_ESTIMATE although no AI produced it.
+        sizeStatus: i.areaStatus === 'MEASURED' ? 'MEASURED' : 'INPUT',
         sizeSource: i.areaStatus === 'MEASURED' ? 'Marker card in the photo; typed by the inspector' : 'Typed by the inspector; no marker card found',
         regionName: c.routing?.authorityName ?? 'this area',
         regionIsJakarta: isJakarta,

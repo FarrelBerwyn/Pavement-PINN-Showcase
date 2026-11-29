@@ -382,6 +382,8 @@ test('API walkthrough: report to accepted repair, every number from a real path'
   assert.equal(pinn.body.data.run.status, 'PINN_UNAVAILABLE', 'no invented life range');
   const cost = await call(`/api/v5/cases/${caseId}/cost`, { token: insp, body: { mix: 'AC_WC', reportedSpendIdr: 1200000 } });
   assert.deepEqual(cost.body.data.cost.fairCostIdr, { low: 388993, mid: 434904, high: 506904 }, 'worked example 8.1 through the API');
+  const sizeInputs = (cost.body.data.cost.inputs as { key: string; status: string }[]).filter((x) => x.key === 'L' || x.key === 'W');
+  assert.deepEqual(sizeInputs.map((x) => x.status), ['INPUT', 'INPUT'], 'a typed size is the inspector input, not an AI estimate');
   assert.equal(cost.body.data.case.flags[0].code, 'NEEDS_CLARIFICATION_COST');
   assert.ok(cost.body.data.case.flags[0].text.includes('bukan temuan audit'));
 

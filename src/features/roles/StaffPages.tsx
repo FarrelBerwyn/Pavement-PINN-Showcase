@@ -16,6 +16,7 @@ import { Capture, DetectionView, apiUrl, type EvidenceView } from './Capture';
 import { FollowUps } from './TrackPages';
 import { ProfessionalLocationIntegrityPanel } from '../location-integrity/ProfessionalLocationIntegrityPanel';
 import { Card, Chip, Confidence, ErrorNote, Ladder, RolePavi, TechDetails, dateOnly, roleWord, rupiah, useAction, useLoad, when, type ChipKind, type LadderView } from './ui';
+import { sizeDisplayKind } from '../../domain/v5/measurementLabel';
 
 const stateWord = (c: { state: V5Case['state']; stateLabel?: string }) => (c.state ? V5_STATE_LABELS[c.state as V5State].id : c.stateLabel ?? '');
 const REPAIR_WORD = (r: string) => REPAIR_LABEL[r] ?? r;
@@ -268,7 +269,7 @@ function CaseRecord({ c }: { c: StaffCase & { now?: string } }) {
         <Card title="Hasil ukur" testId="v5-measurements">
           <dl className="v5-dl">
             <dt>Hasil</dt><dd>{VERDICT_WORD[i.verdict ?? ''] ?? i.verdict}, {DAMAGE_WORD[i.classConfirmed ?? ''] ?? i.classConfirmed}</dd>
-            {i.lengthMm && <><dt>Ukuran</dt><dd><Num kind={i.areaStatus === 'MEASURED' ? 'MEASURED' : 'AI_ESTIMATE'} >{(i.lengthMm / 1000).toFixed(2)} × {((i.widthMm ?? 0) / 1000).toFixed(2)} m</Num></dd></>}
+            {i.lengthMm && <><dt>Ukuran</dt><dd><Num kind={sizeDisplayKind(i.areaStatus)} >{(i.lengthMm / 1000).toFixed(2)} × {((i.widthMm ?? 0) / 1000).toFixed(2)} m</Num></dd></>}
             {i.depthMmTyped && <><dt>Kedalaman</dt><dd><Num kind="MEASURED">{i.depthMmTyped} mm</Num></dd></>}
             <dt>Cek penggaris</dt><dd>Periksa fotonya dengan mata. AI belum bisa membaca penggaris.</dd>
           </dl>

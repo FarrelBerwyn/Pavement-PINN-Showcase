@@ -73,7 +73,7 @@ code { font-size: 0.8rem; word-break: break-all; }
 .v5-chip { display: inline-block; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: .64rem; font-weight: 600; letter-spacing: .03em; line-height: 1.5; vertical-align: middle; white-space: nowrap; }
 .v5-chip-measured { color: var(--pp-green-text); }
 .v5-chip-official { color: var(--pp-intel); }
-.v5-chip-input { color: var(--pp-ink); }
+.v5-chip-input, .v5-chip-input_no_marker { color: var(--pp-ink); }
 .v5-chip-assumed { color: var(--pp-cone-text); }
 .v5-chip-ai_estimate { color: var(--pp-physics-text); }
 .v5-chip-todo_verify { color: var(--pp-hazard-text); border-style: dashed; }

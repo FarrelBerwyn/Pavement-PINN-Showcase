@@ -13,6 +13,7 @@ import type { V5Case } from '../../src/domain/v5/model';
 import { V5_STATE_LABELS } from '../../src/domain/v5/model';
 import { bannedWordsIn } from '../../src/domain/v5/wording';
 import { normalizeBasePath } from '../../src/constants/deployment';
+import { INPUT_NO_MARKER_LABEL, sizeDisplayKind } from '../../src/domain/v5/measurementLabel';
 import type { ChainEvent } from './chain';
 import { readReferenceText } from '../runtime/referenceData';
 
@@ -28,6 +29,7 @@ const STATUS_ID: Record<string, { label: string; cls: string }> = {
   INPUT: { label: 'MASUKAN', cls: 'input' },
   ASSUMED: { label: 'ASUMSI', cls: 'assumed' },
   AI_ESTIMATE: { label: 'PERKIRAAN AI', cls: 'ai' },
+  INPUT_NO_MARKER: { label: INPUT_NO_MARKER_LABEL, cls: 'input' },
   TODO_VERIFY: { label: 'PERLU VERIFIKASI', cls: 'assumed' },
   COMPUTED: { label: 'DIHITUNG', cls: 'input' }
 };
@@ -135,9 +137,11 @@ function measurementRows(c: V5Case): string {
   const row = (name: string, value: string, unc: string, method: string, status: string) => rows.push(`<tr><td>${esc(name)}</td><td class="num">${esc(value)}</td><td class="num">${esc(unc)}</td><td>${esc(method)}</td><td>${statusChip(status)}</td></tr>`);
   if (i?.lengthMm && i?.widthMm) {
     const method = i.areaStatus === 'MEASURED' ? 'Kartu penanda + ketikan petugas' : 'Ketikan petugas, tanpa kartu penanda';
-    row('Panjang kerusakan', `${num(i.lengthMm / 1000)} m`, 'belum diukur', method, i.areaStatus ?? 'INPUT');
-    row('Lebar kerusakan', `${num(i.widthMm / 1000)} m`, 'belum diukur', method, i.areaStatus ?? 'INPUT');
-    row('Luas kerusakan', `${num((i.areaCm2 ?? 0) / 10000, 3)} m²`, 'belum diukur', method, i.areaStatus ?? 'INPUT');
+    // Typed without a marker card = the inspector's input, never shown as an AI estimate.
+    const status = sizeDisplayKind(i.areaStatus);
+    row('Panjang kerusakan', `${num(i.lengthMm / 1000)} m`, 'belum diukur', method, status);
+    row('Lebar kerusakan', `${num(i.widthMm / 1000)} m`, 'belum diukur', method, status);
+    row('Luas kerusakan', `${num((i.areaCm2 ?? 0) / 10000, 3)} m²`, 'belum diukur', method, status);
   }
   if (i?.depthMmTyped) row('Kedalaman terdalam', `${i.depthMmTyped} mm`, 'belum diukur', 'Mistar perata + penggaris, foto bukti', 'MEASURED');
   if (c.trace) row('Panjang jejak GPS', `${num(c.trace.lengthM, 1)} m`, 'mengikuti akurasi GPS', `Jejak GPS, kualitas ${c.trace.quality}`, 'MEASURED');
