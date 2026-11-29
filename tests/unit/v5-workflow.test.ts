@@ -296,6 +296,9 @@ test('a PERMANENT plan needs a cost estimate; a TEMPORARY plan may go ahead with
   const refused = run(caseAt('INSPECTION_VERIFIED'), 'PROPOSE_PLAN', ACTORS.inspector, withoutCost);
   expectFailure(refused, 'VALIDATION');
   if (isV5Failure(refused)) assert.match(refused.message, /wajib punya estimasi biaya/);
+  // Without a cost run the quantities are missing too; the cost message still comes first.
+  const bare = run(caseAt('INSPECTION_VERIFIED'), 'PROPOSE_PLAN', ACTORS.inspector, { repairType: 'HOT_MIX_PATCH', category: 'PERMANENT', urgency: 'PRIORITY', rationale: 'Lubang.' });
+  if (isV5Failure(bare)) assert.match(bare.message, /wajib punya estimasi biaya/); else assert.fail('a permanent plan without cost must be refused');
   const temporary = run(caseAt('INSPECTION_VERIFIED'), 'PROPOSE_PLAN', ACTORS.inspector, { ...withoutCost, category: 'TEMPORARY', repairType: 'COLD_MIX_PATCH' });
   assert.ok(!isV5Failure(temporary));
   if (!isV5Failure(temporary)) assert.equal(temporary.next.plan?.costEstimateId, null);

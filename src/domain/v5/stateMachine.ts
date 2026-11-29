@@ -271,14 +271,14 @@ function applyPayload(c: V5Case, cmd: V5Command, ctx: CommandContext): { patch: 
       if (!['TEMPORARY', 'PERMANENT'].includes(cmd.category as string)) return fail('VALIDATION', 'Choose temporary or permanent.');
       if (!['ROUTINE', 'PRIORITY', 'URGENT'].includes(cmd.urgency as string)) return fail('VALIDATION', 'Choose an urgency.');
       if (!isText(cmd.rationale)) return fail('VALIDATION', 'Write a short reason for this plan.');
+      // A permanent repair commits budget: it needs the fair-cost estimate first (checked before the
+      // quantities, which come from that estimate). A temporary patch may go ahead without one.
+      if (cmd.category === 'PERMANENT' && !isText(cmd.costEstimateId)) return fail('VALIDATION', 'Rencana perbaikan permanen wajib punya estimasi biaya. Hitung biaya wajar dulu (menu Biaya), lalu ajukan rencana.');
       if (!isPosInt(areaCm2) || !isPosInt(thicknessMm) || !isPosInt(volumeCm3)) return fail('VALIDATION', 'Plan quantities must come from the measurements.');
       // FI-7.1: quantities are recomputed on the server; more than 1% off is rejected.
       const expected = (areaCm2 * thicknessMm) / 10;
       if (Math.abs(volumeCm3 - expected) > expected * 0.01) return fail('VALIDATION', 'Volume must equal area × thickness (within 1%).');
       const costEstimateId = (cmd.costEstimateId as string) ?? null;
-      // A permanent repair commits budget: it needs the fair-cost estimate first. A temporary patch may
-      // go ahead without one (the audit report then says so).
-      if (cmd.category === 'PERMANENT' && !isText(costEstimateId)) return fail('VALIDATION', 'Rencana perbaikan permanen wajib punya estimasi biaya. Hitung biaya wajar dulu (menu Biaya), lalu ajukan rencana.');
       const pinnRunId = (cmd.pinnRunId as string) ?? null;
       return {
         patch: {
