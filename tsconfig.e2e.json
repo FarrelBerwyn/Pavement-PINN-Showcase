@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["e2e/**/*", "e2e-v5/**/*", "e2e-verify/**/*", "playwright*.config.ts", "server/**/*", "src/**/*", "tests/helpers/**/*"],
+  "exclude": ["node_modules", "dist", "inference", "docs", "public", "tests/optional"]
+}

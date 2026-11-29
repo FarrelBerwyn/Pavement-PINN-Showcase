@@ -15,7 +15,7 @@ import { followUpIsDue, followUpIsOverdue } from '../../src/domain/v5/followUps'
 import { bannedWordsIn } from '../../src/domain/v5/wording';
 import wordingLibrary from '../../config/wording/neutral_v1.json';
 import { callInference } from '../services/inferenceClient';
-import { rateLimit } from '../middleware/rateLimit';
+import { envLimit, rateLimit } from '../middleware/rateLimit';
 import { sharedRateLimit } from '../middleware/sharedRateLimit';
 import { idempotency } from './idempotency';
 import { deviceActor } from './staffAccounts';
@@ -258,10 +258,11 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   let loadedRegistry: RoadRegistry | null = null;
   const roads = () => (loadedRegistry ??= new RoadRegistry());
   const registry = { officeContact: (id: string) => roads().officeContact(id), areaRings: (name: string) => roads().areaRings(name), decide: (...args: Parameters<RoadRegistry['decide']>) => roads().decide(...args), segmentsInBox: (...args: Parameters<RoadRegistry['segmentsInBox']>) => roads().segmentsInBox(...args), nearestRoadDistanceM: (...args: Parameters<RoadRegistry['nearestRoadDistanceM']>) => roads().nearestRoadDistanceM(...args), get version() { return roads().version; }, get available() { return roads().available; } } as RoadRegistry;
-  const writeLimit = rateLimit('v5-write', 240, 60_000);
+  // Overridable for test harnesses only (like the durable limits below); production keeps 240/min.
+  const writeLimit = rateLimit('v5-write', envLimit('V5_WRITE_LIMIT', 240), 60_000);
   // Unauthenticated reads: a whole-chain verification hashes the full log, so it gets a tighter limit
   // than the light public pages (a map view loads many thumbnails).
-  const publicHeavyLimit = rateLimit('v5-public-heavy', 60, 60_000);
+  const publicHeavyLimit = rateLimit('v5-public-heavy', envLimit('V5_PUBLIC_HEAVY_LIMIT', 60), 60_000);
   const publicReadLimit = rateLimit('v5-public-read', 600, 60_000);
   // Buckets follow the VERIFIED session (anonymous callers: their IP). The raw header used to be the
   // key, so any made-up or re-spelled token opened a fresh bucket. Issuing device sessions is always

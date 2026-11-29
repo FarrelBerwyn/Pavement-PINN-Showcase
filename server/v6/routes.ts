@@ -3,7 +3,7 @@
  * (docs/v6/V6_UPDATE_TWO_PORTALS.md §2.2, §2.5). Every change to who may enter goes in the audit chain.
  */
 import type { Request, Response, Router } from 'express';
-import { rateLimit } from '../middleware/rateLimit';
+import { envLimit, rateLimit } from '../middleware/rateLimit';
 import { V6_ROLES, type V6Role } from '../../src/domain/v6/roles';
 import type { V5Actor } from '../../src/domain/v5/model';
 import type { V5Store } from '../v5/store';
@@ -53,8 +53,8 @@ const memberView = (m: StaffMember, codeStatus: string) => ({ id: m.id, name: m.
 
 export function registerV6Routes(router: Router, deps: V6Deps): void {
   const { workspaces, store, sessions, actorOf, sendFail, qrFor } = deps;
-  const loginLimit = rateLimit('v6-login', 30, 60_000);
-  const writeLimit = rateLimit('v6-write', 120, 60_000);
+  const loginLimit = rateLimit('v6-login', envLimit('V6_LOGIN_LIMIT', 30), 60_000);
+  const writeLimit = rateLimit('v6-write', envLimit('V6_WRITE_LIMIT', 120), 60_000);
 
   const note = (req: Request, member: StaffMember | null, result: LoginResult) =>
     workspaces.log({ at: new Date().toISOString(), agencyId: member?.agencyId ?? null, memberId: member?.id ?? null, result, device: device(req) });

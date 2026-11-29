@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Request, Response, Router } from 'express';
-import { rateLimit } from '../middleware/rateLimit';
+import { envLimit, rateLimit } from '../middleware/rateLimit';
 import { callInference } from '../services/inferenceClient';
 import { parseCsv } from '../v5/routing';
 import { readReferenceCsv } from '../runtime/referenceData';
@@ -205,7 +205,7 @@ interface Deps {
 export function registerPriceRoutes(router: Router, deps: Deps): PriceBook {
   const { workspaces, store, actorOf, sendFail } = deps;
   const book = new PriceBook(path.join(deps.dataDir, 'v6'));
-  const limit = rateLimit('v6-prices', 60, 60_000);
+  const limit = rateLimit('v6-prices', envLimit('V6_PRICES_LIMIT', 60), 60_000);
 
   const reader = (req: Request, res: Response): V5Actor | null => {
     const actor = actorOf(req);

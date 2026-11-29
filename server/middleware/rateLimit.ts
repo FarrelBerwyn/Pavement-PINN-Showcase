@@ -6,6 +6,11 @@ import type { NextFunction, Request, Response } from "express";
  * Indonesian mobile networks where many phones share one public IP (CGNAT).
  * Adequate for a single server; a multi-instance deployment needs a shared store.
  */
+/** A limit from the environment (test harnesses raise them; production uses the fallback). */
+export function envLimit(name: string, fallback: number): number {
+  return Math.max(1, Number.parseInt(process.env[name] ?? '', 10) || fallback);
+}
+
 export function rateLimit(bucket: string, limit: number, windowMs: number, keyFn?: (req: Request) => string | null) {
   const hits = new Map<string, { count: number; resetAt: number }>();
   return function rateLimitMiddleware(req: Request, res: Response, next: NextFunction) {

@@ -41,7 +41,6 @@ const chrome = [
 export default defineConfig({
   testDir: 'e2e-v5',
   timeout: 240_000,
-  navigationTimeout: 60_000,
   expect: { timeout: 45_000 },
   fullyParallel: false,
   workers: 1,
@@ -57,6 +56,8 @@ export default defineConfig({
     permissions: ['geolocation', 'camera'],
     screenshot: 'only-on-failure',
     actionTimeout: 45_000,
+    // Was a top-level key, which Playwright ignores; it belongs here.
+    navigationTimeout: 60_000,
     launchOptions: {
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
       ...(chrome ? { executablePath: chrome } : {})
