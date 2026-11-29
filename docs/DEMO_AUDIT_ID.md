@@ -101,7 +101,9 @@ Hasil yang diharapkan: baris terakhir `OK: the export is internally consistent a
 npm run audit:verify -- .data/demo-audit/run-<waktu>/demo-exports/audit-export-prod.TAMPERED-COPY.json --expect-key <sidik-jari>
 ```
 
-Hasil yang diharapkan: `✘ event log fails at seq <nomor> … HASH_MISMATCH` dan `FAILED`.
+Hasil yang diharapkan: `✘ event log fails at seq <nomor> … HASH_MISMATCH`, lalu titik periksa dan
+tree head yang mencakup nomor itu juga ditandai `✘` (tanda tangannya atas hash lama, bukan isi yang
+sudah diubah), dan baris terakhir `FAILED`.
 Nomor itu sama dengan catatan yang diubah (tertulis di `samples/hasil-verifikasi-audit.md`).
 
 ## Menjalankan terhadap server yang sudah menyala

@@ -18,6 +18,10 @@ signed checkpoints, consistency proofs, a public transparency API, an offline ve
 verification page re-checks the proofs in the reader's browser. See
 [docs/AUDIT_TRANSPARENCY.md](docs/AUDIT_TRANSPARENCY.md).
 
+Repeatable tamper-evidence demo (one case to a signed PDF, then a one-byte change that the offline
+verifier catches at the right event): `npm run demo:audit`, walkthrough in Indonesian in
+[docs/DEMO_AUDIT_ID.md](docs/DEMO_AUDIT_ID.md), example output in `samples/`.
+
 ## Run locally
 
 Requirements: Node.js 20 or newer and npm (Python 3.11+ for the optional inference service).
@@ -36,6 +40,9 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt     # torch / openvino-genai are only needed for PINN-1 and the local SLM
 python -m uvicorn app.main:app --port 8100
 ```
+
+Production on one VPS with Docker (HTTPS, audit key as a Docker secret): see
+[docs/DEPLOY_ID.md](docs/DEPLOY_ID.md) (Indonesian).
 
 Open the local URL printed by Vite. Configure optional inference or external services through the environment variables described in `.env.example`. Secrets belong on the server and must not be placed in browser variables.
 

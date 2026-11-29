@@ -1,12 +1,12 @@
 {
-  "docId": "DOC-KRW-LFC2JF-v1",
+  "docId": "DOC-KRW-QPX7CX-v1",
   "version": 1,
-  "sha256": "c14d951752c4f575e502c202bd06bd484421068e90ca8cf90fa2945eedc7df13",
+  "sha256": "2ca51269848ecd56235afe10837d677b4e81923def2b663e871acc234dda4ceb",
   "snapshot": {
     "chainId": "prod",
     "lastSeq": 31,
-    "root": "f77ac3b6f91b3d199180fa6e5d74a4fd917f45e713f0251eefc504661d53c740",
-    "period": "adhoc:2026-11-28T23:44:26.659Z"
+    "root": "adca1c6216ed0f33b26da1f36025776e809ed4a2c2615acbf0a4877607e61759",
+    "period": "adhoc:2026-11-29T00:14:56.976Z"
   },
   "checks": {
     "eventLogIntact": true,
@@ -23,7 +23,7 @@
   },
   "signingKey": {
     "keyId": "srv-2026-01",
-    "fingerprintSha256": "5ecbdc1293534ceea3bbde8dc0a9f754432a95af4c121ce58fe6bb0d2294c1c8"
+    "fingerprintSha256": "15c5e94cd645184cb80291f22850e818ab5976c573d209fee9be0ee5a1825f0f"
   },
   "ots": {
     "status": "NOT_ANCHORED",
