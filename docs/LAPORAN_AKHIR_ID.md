@@ -127,3 +127,85 @@ Rincian teknis setiap butir ada di `docs/IMPROVEMENTS_2026-11.md` dan di pesan c
 - Run CI terakhir sebelum laporan ini ditulis (commit `a39be6b`, hijau):
   https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46205564904
 - Semua run CI: https://github.com/muhammadkiro516-netizen/pavement-pinn/actions
+
+---
+
+# Putaran 2 — 29 November 2026
+
+## 1. Ringkasan
+
+1. Semua bagian A sampai H di `docs/handoff/MISI_PUTARAN_2.md` sudah dikerjakan; hanya uji Docker yang tidak bisa dilakukan karena Docker tidak terpasang di komputer ini.
+2. Keputusan pemilik sudah diterapkan: ukuran ketikan petugas berlabel "MASUKAN – tanpa kartu penanda", rencana permanen wajib estimasi biaya, dan ada skrip untuk membuat Operations Manager pertama setiap instansi.
+3. Pembuktian menemukan dan memperbaiki beberapa masalah nyata, antara lain: OM bisa menghapus kasus instansi lain, image Docker tidak bisa mencetak PDF laporan audit, dan layar pemeriksaan lokasi masih memakai kata "fraud".
+4. Satu perintah, `npm run verify:all`, sekarang membuktikan 16 alur aplikasi pada build produksi dengan layanan AI asli; perintah ini dijalankan dua kali berturut-turut dan hasilnya sama: semua lulus.
+5. Paket serah-terima untuk teman yang mengurus VPS dan daftar cek manual untuk pemilik sudah siap, dan versi ini diberi tag `v1.0.0-rc1`.
+
+## 2. Tabel butir A–H
+
+| Butir | Status | Keterangan |
+| --- | --- | --- |
+| A. Label ukuran | Selesai | PDF dan layar menulis "MASUKAN – tanpa kartu penanda"; dengan kartu penanda tetap "TERUKUR". Data tersimpan tidak diubah. |
+| B. Rencana perbaikan | Selesai | Rencana PERMANENT ditolak tanpa estimasi biaya (pesan bahasa Indonesia; nomor biaya karangan tidak dihitung). TEMPORARY boleh, PDF menulis "tanpa estimasi biaya". |
+| C. Perbaikan server (7) | Selesai | 404 untuk kasus instansi lain (sekaligus menutup celah: OM bisa menghapus kasus instansi lain); QR badge memakai `PUBLIC_URL`; tanpa hash token di log; harga desimal disimpan dalam sen; koordinat publik 4 desimal; jawaban 5xx tidak di-cache; jawaban AI gagal dicatat sebagai `MODEL_UNAVAILABLE`. |
+| D. OM pertama | Selesai | `npm run bootstrap:agency` (di Docker: `node dist/bootstrap-agency.cjs`): kode tampil sekali, hanya hash disimpan, tercatat di audit, menolak jalan dua kali, menolak saat server memakai data. Dokumentasi di `docs/DEPLOY_ID.md` §9. |
+| E. Pembuktian seluruh alur | Selesai | `npm run verify:all` lulus dua kali berturut-turut (10/10 tahap, 16/16 alur). Satu tes yang sempat gagal karena urutan (dua tes memakai foto yang sama) diperbaiki penyebabnya, bukan diberi pengulangan. |
+| F. Serah-terima VPS | Sebagian | `docs/HANDOFF_VPS_ID.md`, `npm run smoke` (diuji ke server lokal), dan `.env.example` lengkap sudah siap. **`docker compose build` belum diuji** karena Docker tidak ada di Mac ini. Image sudah diperbaiki supaya bisa mencetak PDF (Chromium), tetapi perbaikan itu juga belum dibangun. |
+| G. Cek manual pemilik | Selesai | `docs/CEK_MANUAL_ID.md`: ±30–45 menit, klik demi klik, dengan kotak centang dan bagian "kalau hasilnya beda". |
+| H. Penutup | Selesai | README dan `IMPROVEMENTS_2026-11.md` diperbarui, `verify:all` lulus, CI hijau, tag `v1.0.0-rc1` dibuat (tanpa GitHub Release). |
+
+## 3. Matriks alur E2
+
+Semua bukti ada di folder `verification/` (ringkasan: `verification/RINGKASAN.md`).
+
+| # | Alur | Status | Tes yang membuktikan | Lokasi bukti |
+| --- | --- | --- | --- | --- |
+| 1 | Warga — lapor | LULUS | e2e-verify [E2.1] (foto RDD2022 lewat kamera, 4 sampel GPS, konfirmasi lokasi), e2e-v5 location-integrity-active | `screens/alur-warga-1…5.png`, `logs/flows/E2.1-citizen-report.json` |
+| 2 | Warga — lacak, bukti tambahan, konfirmasi, draf pengaduan 30 hari | LULUS | e2e-verify [E2.2] dan [E2.5], tes unit bukti tambahan dan draf pengaduan (sebelum/sesudah 30 hari) | `screens/alur-warga-6-pantau.png` |
+| 3 | Fake GPS / integritas lokasi | LULUS | 10 skenario lewat API (`location-integrity-scenarios.test.ts`), e2e-verify [E2.3] panel reviewer, alur tantangan/jawaban di rantai audit | `screens/alur-reviewer-fake-gps.png` |
+| 4 | Login staf v6 | LULUS | PIN salah berulang → 423 terkunci, PIN pertama, tombol Kunci (e2e default), Tim & Kode (e2e v5), isolasi instansi | `logs/03-test.log`, `logs/06-e2e-default.log` |
+| 5 | Alur kasus lengkap sampai ditutup | LULUS | e2e-verify [E2.5] (PINN lewat AI asli, rencana permanen dengan biaya, SoD, pemantauan, tindak lanjut, tutup), e2e-v5 golden path | `logs/flows/E2.5-happy-path.json` |
+| 6 | Jalur alternatif/negatif | LULUS | e2e-verify [E2.6] ×3: inspeksi ulang, rencana dikembalikan, TEMPORARY tanpa biaya, tolak & ulang, buka kembali bergaransi, tunda, tanda bahaya, rujuk SP4N-LAPOR!, gabung duplikat, alih kewenangan dengan SK | `logs/flows/E2.6-*.json` |
+| 7 | Penentuan kewenangan | LULUS | e2e-verify [E2.7]: 5 kota Jakarta, tol, jalan nasional/provinsi/kabupaten Karawang, luar pilot → SP4N-LAPOR!, titik ambigu bertanya ke warga | `logs/flows/E2.7-routing.json` |
+| 8 | AI/CV | LULUS | e2e-verify [E2.8] (foto RDD2022 → lubang terdeteksi), tes AI gagal, pytest ketahanan gambar, tahap ketahanan (AI dimatikan) | `ai/overlay-Czech_000293.jpg`, `logs/flows/E2.8-ai-cv.json` |
+| 9 | PINN/MLET | LULUS | e2e-verify [E2.9] (lalu lintas berat → umur lebih pendek, P10 ≤ P50 ≤ P90), tes skenario kendaraan (motor < mobil < truk), pytest Monte Carlo | `logs/flows/E2.9-pinn.json` |
+| 10 | Harga & biaya | LULUS | e2e-verify [E2.10]: impor CSV (OM + PIN, tercatat), FE ditolak, TODO_VERIFY dikonfirmasi, perbandingan opsi, aturan 20 %, harga desimal | `logs/flows/E2.10-prices.json` |
+| 11 | Laporan audit & anti-manipulasi | LULUS | e2e-verify [E2.11] ×2: PDF, cek publik, tree head bertanda tangan, bukti inklusi dan konsistensi, ekspor OK; ubah 1 byte, hapus baris terakhir, tukar 2 baris, ubah checkpoint → semua terdeteksi di tempat yang benar; halaman /v/ di browser; OTS dengan kalender tiruan | `pdf/`, `logs/tamper/*.txt`, `screens/alur-verifikasi-*.png` |
+| 12 | Privasi | LULUS | e2e-verify [E2.12]: tanpa data pribadi, koordinat 4 desimal, foto publik tanpa EXIF, hapus oleh OM → tombstone dan bukti dibersihkan | `logs/flows/E2.12-privacy.json` |
+| 13 | Hak akses | LULUS | e2e-verify [E2.13]: 7 peran × 10 endpoint, semua kode sesuai harapan; Auditor hanya membaca | `logs/matriks-akses.md` |
+| 14 | Ketahanan | LULUS | tahap ketahanan: server dimatikan paksa lalu dinyalakan → data dan rantai utuh, kirim ulang idempoten, rate limit 429, AI mati → penolakan jelas, tabel referensi hilang → dilaporkan | `logs/ketahanan.md` |
+| 15 | Tampilan | LULUS | e2e-verify [E2.15]: 24 route publik + 10 modul staf, di desktop 1280×800 dan HP 390×844, tanpa error browser dan tanpa aset 404 | `screens/desktop-*.png`, `screens/hp-*.png`, `logs/sapuan-route.md` |
+| 16 | Build produksi | LULUS | e2e-verify [E2.16] dan `npm run smoke`: health, tabel referensi, transparansi, aplikasi dan asetnya termuat, login demo benar-benar mati | `logs/flows/E2.16-production.json`, `logs/10-smoke.log` |
+
+## 4. Angka tes sebelum vs sesudah (putaran 2)
+
+| Pemeriksaan | Awal putaran 2 | Akhir putaran 2 |
+| --- | --- | --- |
+| `npm test` (Node) | 718 tes: 714 lulus, 4 dilewati | 745 tes: 741 lulus, 4 dilewati, 0 gagal |
+| `pytest` (Python) | 101 lulus | 101 lulus |
+| Playwright | 19 (default 6 + v5 13) | 37 (default 6 + v5 13 + pembuktian alur 18), semua lulus |
+| `npm run verify:all` | belum ada | 2× berturut-turut: 10/10 tahap dan 16/16 alur, hasil identik |
+
+4 tes Node yang dilewati tetap yang membutuhkan paket data harga asli.
+
+## 5. Yang masih tersisa
+
+**Perlu cek manual** (tidak bisa dibuktikan otomatis di komputer ini)
+- Kamera dan GPS di HP sungguhan. Di HP, kamera hanya berjalan lewat HTTPS, jadi cek di server dengan domain.
+- Deteksi mock-location Android native (fitur ini belum tersambung).
+- `docker compose build` dan menjalankannya di VPS, termasuk mencetak PDF di dalam image (Chromium).
+- Memindai QR di PDF yang dicetak dengan HP.
+- OpenTimestamps dengan kalender publik sungguhan (yang diuji: kalender tiruan).
+- Cek aksesibilitas (axe tidak dipasang) dan tampilan visual di beberapa HP.
+- Langkah klik demi klik untuk pemilik: `docs/CEK_MANUAL_ID.md`.
+
+**Perlu keputusan pemilik**
+- Setelah server mati mendadak, kunci "satu proses" harus dihapus manual. Ini sengaja dan dites. Di Docker artinya container terus restart sampai pengelola bertindak (langkahnya di `HANDOFF_VPS_ID.md` §8). Apakah ingin pembersihan otomatis yang aman?
+- Sekitar 45 handler lama di `server/routes/*` belum punya penanganan error async. Bug di sana bisa mematikan proses; Docker akan menyalakannya lagi.
+- Warga melihat catatan netral "Pemeriksaan lokasi oleh server" setelah mengirim laporan (diputuskan di putaran 1 mengikuti tes CI dan dokumentasi). Mohon dikonfirmasi.
+- Paket data harga asli masih dibutuhkan untuk 4 tes yang dilewati dan pilihan dua harga AC-WC Karawang.
+
+## 6. Link
+
+- Repo: https://github.com/muhammadkiro516-netizen/pavement-pinn
+- Run CI terakhir sebelum bagian ini ditulis (commit `0477c56`, hijau): https://github.com/muhammadkiro516-netizen/pavement-pinn/actions/runs/46212583823
+- Tag: `v1.0.0-rc1` — https://github.com/muhammadkiro516-netizen/pavement-pinn/tree/v1.0.0-rc1
