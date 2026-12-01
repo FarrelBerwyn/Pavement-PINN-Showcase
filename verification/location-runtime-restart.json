@@ -1,0 +1,66 @@
+{
+  "at": "2026-11-30T15:26:15.140Z",
+  "port": 5397,
+  "steps": [
+    {
+      "step": "inference service up",
+      "ok": true,
+      "detail": "port 8197"
+    },
+    {
+      "step": "startup + /api/health",
+      "ok": true,
+      "detail": "{\"status\":\"ok\",\"appName\":\"PAVEMENT-PINN\",\"timestamp\":\"2026-11-30T15:26:05.511Z\",\"server\":{\"pid\":32580,\"startedAt\":\"2026-"
+    },
+    {
+      "step": "/api/runtime",
+      "ok": true,
+      "detail": "status 200"
+    },
+    {
+      "step": "/api/health/reference-data",
+      "ok": true,
+      "detail": "pack reconstructed-partial, missing 0"
+    },
+    {
+      "step": "P1 preflight on production bundle",
+      "ok": true,
+      "detail": "200 NORMAL LIP1-ca815caa-0d00-40ab-8850-40498bdcf25a"
+    },
+    {
+      "step": "evidence upload (production capture checks + face blur)",
+      "ok": true,
+      "detail": "200 EV-dc6977f9477c420a850c3441 "
+    },
+    {
+      "step": "report submitted and bound",
+      "ok": true,
+      "detail": "200 JKT-3U7UV7 p1=NORMAL"
+    },
+    {
+      "step": "process stopped",
+      "ok": true,
+      "detail": "SIGTERM"
+    },
+    {
+      "step": "restart on the same DATA_DIR + /api/health",
+      "ok": true,
+      "detail": "healthy"
+    },
+    {
+      "step": "case, P1 binding and fusion persisted across restart",
+      "ok": true,
+      "detail": "binding BOUND, fusion LIF-e2723740db7c71daf8632cd781d781e4"
+    },
+    {
+      "step": "audit chain verifies after restart",
+      "ok": true,
+      "detail": "{\"ok\":true,\"chainId\":\"prod\",\"checked\":9,\"headHash\":\"c764e19714cd4848c32ca94c602b553457e291bc2deee4dab2a2a59fdd92044a\",\"f"
+    },
+    {
+      "step": "confirmation replay after restart is ALREADY_USED, report still accepted",
+      "ok": true,
+      "detail": "200 ALREADY_USED"
+    }
+  ]
+}

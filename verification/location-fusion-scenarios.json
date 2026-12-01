@@ -1,0 +1,352 @@
+{
+  "generatedAt": "2026-12-01T07:57:46.032Z",
+  "datasetStatus": "SYNTHETIC_ONLY",
+  "productionCalibration": "BLOCKED: no labelled real-world dataset",
+  "rows": [
+    {
+      "scenario": "normal PWA report",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "one weak indicator (road 171 m, partial registry)",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 3,
+      "confidencePct": 28,
+      "coveragePct": 50,
+      "contributing": "ROAD_REGISTRY:3%",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "correlated browser-GPS indicators (jump + pin mismatch) count once",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "MEDIUM",
+      "score": 17,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "BROWSER_GPS_FEED:17%",
+      "recommended": "REVIEW"
+    },
+    {
+      "scenario": "independent sources: GPS jump + EXIF mismatch + verified VPN",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "HIGH",
+      "score": 41,
+      "confidencePct": 60,
+      "coveragePct": 100,
+      "contributing": "BROWSER_GPS_FEED:17% + PHOTO_EXIF:16% + PROVIDER_NETWORK:16%",
+      "recommended": "PRIORITY_REVIEW"
+    },
+    {
+      "scenario": "missing evidence (no Fingerprint at all) adds nothing",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "MEDIUM",
+      "score": 17,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "BROWSER_GPS_FEED:17%",
+      "recommended": "REVIEW"
+    },
+    {
+      "scenario": "provider unavailable (Fingerprint TIMEOUT) adds nothing",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "MEDIUM",
+      "score": 17,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "BROWSER_GPS_FEED:17%",
+      "recommended": "REVIEW"
+    },
+    {
+      "scenario": "poor GPS accuracy is quality, not risk",
+      "syntheticLabel": "GENUINE",
+      "status": "LOW_QUALITY",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 11,
+      "coveragePct": 50,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "native claim unverified (no valid token) adds nothing",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 6,
+      "coveragePct": 20,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "verified native isMock=true",
+      "syntheticLabel": "MANIPULATED",
+      "status": "MOCK_DETECTED",
+      "riskLevel": "HIGH",
+      "score": 56,
+      "confidencePct": 38,
+      "coveragePct": 60,
+      "contributing": "NATIVE_MOCK:56%",
+      "recommended": "PRIORITY_REVIEW"
+    },
+    {
+      "scenario": "replayed Play Integrity token",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "HIGH",
+      "score": 48,
+      "confidencePct": 16,
+      "coveragePct": 20,
+      "contributing": "APP_INTEGRITY:48%",
+      "recommended": "PRIORITY_REVIEW"
+    },
+    {
+      "scenario": "GNSS synthetic fixture is excluded",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 38,
+      "coveragePct": 60,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "GNSS device evidence (verified) with spoofing indicators",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "MEDIUM",
+      "score": 20,
+      "confidencePct": 39,
+      "coveragePct": 60,
+      "contributing": "GNSS_SIGNAL:20%",
+      "recommended": "REVIEW"
+    },
+    {
+      "scenario": "GNSS tampered (digest not bound) is not trusted",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 38,
+      "coveragePct": 60,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "combo P1 only: clean location",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "combo P1 + P2: clean location, verified provider with nothing detected",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 63,
+      "coveragePct": 100,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "combo P1 + P3: clean location, verified native without mock flag",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 38,
+      "coveragePct": 60,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "combo P1 + P4: GPS jump, verified open-sky GNSS",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "MEDIUM",
+      "score": 17,
+      "confidencePct": 48,
+      "coveragePct": 80,
+      "contributing": "BROWSER_GPS_FEED:17%",
+      "recommended": "REVIEW"
+    },
+    {
+      "scenario": "combo P1 + P2 + P3: GPS jump, verified VPN, verified native mock flag",
+      "syntheticLabel": "MANIPULATED",
+      "status": "MOCK_DETECTED",
+      "riskLevel": "HIGH",
+      "score": 69,
+      "confidencePct": 54,
+      "coveragePct": 80,
+      "contributing": "NATIVE_MOCK:56% + BROWSER_GPS_FEED:17% + PROVIDER_NETWORK:16%",
+      "recommended": "PRIORITY_REVIEW"
+    },
+    {
+      "scenario": "combo P1 + P2 + P3 + P4: every layer clean and collected",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 66,
+      "coveragePct": 100,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "combo P1 + P2 + P3 + P4: GPS jump, VPN, verified GNSS spoofing pattern",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "HIGH",
+      "score": 44,
+      "confidencePct": 64,
+      "coveragePct": 100,
+      "contributing": "GNSS_SIGNAL:20% + BROWSER_GPS_FEED:17% + PROVIDER_NETWORK:16%",
+      "recommended": "PRIORITY_REVIEW"
+    },
+    {
+      "scenario": "invalid evidence: native claim unverified, GNSS unbound, provider INVALID",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 6,
+      "coveragePct": 20,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "naive mock GPS: identical fixes, no measurement noise, 4-decimal coordinates",
+      "syntheticLabel": "MANIPULATED",
+      "status": "SUSPICIOUS",
+      "riskLevel": "LOW",
+      "score": 9,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "BROWSER_GPS_FEED:9%",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "repeated cached GPS: the exact fix of a report two days earlier",
+      "syntheticLabel": "MANIPULATED",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 10,
+      "confidencePct": 28,
+      "coveragePct": 50,
+      "contributing": "REPORTER_HISTORY:10%",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "missing EXIF on a genuine report",
+      "syntheticLabel": "GENUINE",
+      "status": "NORMAL",
+      "riskLevel": "LOW",
+      "score": 0,
+      "confidencePct": 15,
+      "coveragePct": 50,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    },
+    {
+      "scenario": "missing GPS trail (watch delivered nothing) on a genuine report",
+      "syntheticLabel": "GENUINE",
+      "status": "SIGNAL_UNAVAILABLE",
+      "riskLevel": "UNKNOWN",
+      "score": 0,
+      "confidencePct": 0,
+      "coveragePct": 0,
+      "contributing": "-",
+      "recommended": "ROUTINE"
+    }
+  ],
+  "statusOperatingPoint": {
+    "tp": 11,
+    "fp": 0,
+    "tn": 13,
+    "fn": 1,
+    "precision": 1,
+    "recall": 0.9167,
+    "falsePositiveRate": 0,
+    "misses": [
+      "repeated cached GPS: the exact fix of a report two days earlier"
+    ]
+  },
+  "calibration": {
+    "datasetStatus": "SYNTHETIC_ONLY",
+    "validated": false,
+    "rows": 25,
+    "positives": 12,
+    "negatives": 13,
+    "thresholds": [
+      {
+        "threshold": 15,
+        "tp": 10,
+        "fp": 0,
+        "tn": 13,
+        "fn": 2,
+        "precision": 1,
+        "recall": 0.8333,
+        "falsePositiveRate": 0,
+        "falseNegativeRate": 0.1667
+      },
+      {
+        "threshold": 25,
+        "tp": 5,
+        "fp": 0,
+        "tn": 13,
+        "fn": 7,
+        "precision": 1,
+        "recall": 0.4167,
+        "falsePositiveRate": 0,
+        "falseNegativeRate": 0.5833
+      },
+      {
+        "threshold": 35,
+        "tp": 5,
+        "fp": 0,
+        "tn": 13,
+        "fn": 7,
+        "precision": 1,
+        "recall": 0.4167,
+        "falsePositiveRate": 0,
+        "falseNegativeRate": 0.5833
+      },
+      {
+        "threshold": 50,
+        "tp": 2,
+        "fp": 0,
+        "tn": 13,
+        "fn": 10,
+        "precision": 1,
+        "recall": 0.1667,
+        "falsePositiveRate": 0,
+        "falseNegativeRate": 0.8333
+      }
+    ],
+    "brierScore": 0.2503,
+    "notes": [
+      "Metrics are not a performance claim: the dataset is not real-world ground truth only.",
+      "The score is uncalibrated; the Brier score shows how far it is from a probability."
+    ]
+  }
+}

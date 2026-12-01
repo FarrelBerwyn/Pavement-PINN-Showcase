@@ -1,0 +1,72 @@
+{
+  "at": "2026-12-01T08:27:43.365Z",
+  "mode": "docker",
+  "port": 5398,
+  "steps": [
+    {
+      "step": "inference service up",
+      "ok": true,
+      "detail": "container pp-li-inference"
+    },
+    {
+      "step": "startup + /api/health",
+      "ok": true,
+      "detail": "docker pavement-pinn-app:li-check"
+    },
+    {
+      "step": "/api/runtime",
+      "ok": true,
+      "detail": "status 200"
+    },
+    {
+      "step": "/api/health/reference-data",
+      "ok": true,
+      "detail": "pack reconstructed-partial, missing 0"
+    },
+    {
+      "step": "provider readiness needs a staff session",
+      "ok": true,
+      "detail": "status 401"
+    },
+    {
+      "step": "P1 preflight",
+      "ok": true,
+      "detail": "200 NORMAL LIP1-87989f52-4132-4a58-81d6-dbae9b9a25fe"
+    },
+    {
+      "step": "evidence upload (production capture checks + face blur)",
+      "ok": true,
+      "detail": "200 EV-92d05b6125914e7fb631ef9a "
+    },
+    {
+      "step": "report submitted and bound",
+      "ok": true,
+      "detail": "200 JKT-A65H5V p1=NORMAL"
+    },
+    {
+      "step": "app stopped",
+      "ok": true,
+      "detail": "docker stop (SIGTERM)"
+    },
+    {
+      "step": "restart on the same data + /api/health",
+      "ok": true,
+      "detail": "healthy"
+    },
+    {
+      "step": "case, P1 binding and fusion persisted across restart",
+      "ok": true,
+      "detail": "binding BOUND, fusion LIF-d9b6394b19ad5379dd2626c7dad4a0de"
+    },
+    {
+      "step": "audit chain verifies after restart",
+      "ok": true,
+      "detail": "{\"ok\":true,\"chainId\":\"prod\",\"checked\":9,\"headHash\":\"47d284053cfcd7e0df5c6bb790e6a4455d806166a67ba8f3fd456746161039cb\",\"f"
+    },
+    {
+      "step": "confirmation replay after restart is ALREADY_USED, report still accepted",
+      "ok": true,
+      "detail": "200 ALREADY_USED"
+    }
+  ]
+}
