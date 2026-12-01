@@ -1,0 +1,27 @@
+npm notice run pavement-pinn@0.0.0 npx
+npm notice run playwright test -c playwright.v5.config.ts location-permission location-integrity
+10 staff in 2 workspaces. Codes: .data\e2e-v5-security-1796067393535-26704\test-access.local.json
+[2m[WebServer] [22mINFO:     Started server process [46972]
+[2m[WebServer] [22mINFO:     Waiting for application startup.
+[2m[WebServer] [22mINFO:     Application startup complete.
+[2m[WebServer] [22mINFO:     Uvicorn running on http://127.0.0.1:8191 (Press CTRL+C to quit)
+
+Running 8 tests using 1 worker
+
+[2m[WebServer] [22m[ WARN:1@19.243] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 1 e2e-v5\location-integrity-active.spec.ts:7:1 › active PINN citizen report hides routine integrity details while reviewer evidence stays available (21.7s)
+[2m[WebServer] [22m[ WARN:1@47.508] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 2 e2e-v5\location-integrity-p1.spec.ts:134:1 › simulated location jump: backend SUSPICIOUS warning, bound confirmation, reviewer sees the same assessment (26.7s)
+[2m[WebServer] [22m[ WARN:1@59.383] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 3 e2e-v5\location-integrity-p1.spec.ts:281:1 › a steady location: the warning follows whatever the backend returns, and the reviewer matches it (11.8s)
+[2m[WebServer] [22m[ WARN:1@71.980] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 4 e2e-v5\location-integrity-p1.spec.ts:332:1 › preflight failure never blocks the report: the citizen sees "check unavailable" and can still send (8.6s)
+[2m[WebServer] [22m[ WARN:1@80.808] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 5 e2e-v5\location-integrity-p1.spec.ts:362:1 › no GPS trail: SIGNAL_UNAVAILABLE after a retry, the citizen still sends, the reviewer acts and every action is audited (13.2s)
+[2m[WebServer] [22m[ WARN:1@94.016] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 6 e2e-v5\location-integrity-p1.spec.ts:479:1 › poor GPS accuracy: LOW_QUALITY from the backend, an info notice (not a warning), the report still files (11.6s)
+[2m[WebServer] [22m[ WARN:1@113.070] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok 7 e2e-v5\location-permission.spec.ts:156:3 › real browser permission › denied: persistent notice on both steps, no report without GPS, typed address refused; granted: report sent with the fix (15.3s)
+  ok 8 e2e-v5\location-permission.spec.ts:334:3 › controlled geolocation › GPS on but no position keeps the notice and blocks sending; repeated taps start one request; positions back restore eligibility (17.8s)
+
+  8 passed (2.3m)

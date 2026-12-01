@@ -1,0 +1,43 @@
+{
+  "requests": [
+    {
+      "mode": "SINGLE",
+      "evidenceIds": "[redacted]",
+      "lat": -6.2006,
+      "lon": 106.8574,
+      "accuracyM": 8,
+      "locationSource": "device_gps",
+      "locationCapturedAt": "2026-11-30T19:38:31.463Z",
+      "locationConfirmation": {
+        "confirmed": true,
+        "at": "2026-11-30T19:38:31.897Z",
+        "assessmentId": "LIP1-8cfb8cd8-4412-4abc-ac37-0318276d06ca",
+        "assessmentVersion": 1,
+        "acknowledgedStatus": "NORMAL"
+      },
+      "captureSessionId": "1f3f36ed-f9b2-4237-9299-6c808105828d",
+      "gpsSamples": 1,
+      "fingerprintEventId": null,
+      "classGuess": null,
+      "sizeBand": "M",
+      "note": ""
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "locationIntegrity": {
+        "assessmentId": "ASSESS-04e025a7-9fb2-4322-a606-aa98552e6cb3",
+        "assessedAt": "2026-11-30T19:38:32.475Z",
+        "assessmentVersion": 1,
+        "status": "SIGNAL_UNAVAILABLE",
+        "quality": "NOT_ASSESSED",
+        "freshness": "NOT_ASSESSED",
+        "reasonCodes": [
+          "NATIVE_MOCK_SIGNAL_UNAVAILABLE"
+        ]
+      },
+      "p1Status": "NORMAL"
+    }
+  ]
+}

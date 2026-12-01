@@ -1,0 +1,2 @@
+npm notice run pavement-pinn@0.0.0 lint
+npm notice run tsc --noEmit

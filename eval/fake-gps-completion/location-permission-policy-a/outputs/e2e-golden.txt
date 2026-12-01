@@ -1,0 +1,39 @@
+npm notice run pavement-pinn@0.0.0 npx
+npm notice run playwright test -c playwright.v5.config.ts golden
+10 staff in 2 workspaces. Codes: .data\e2e-v5-security-1796067550490-45164\test-access.local.json
+[2m[WebServer] [22mINFO:     Started server process [11508]
+[2m[WebServer] [22mINFO:     Waiting for application startup.
+[2m[WebServer] [22mINFO:     Application startup complete.
+[2m[WebServer] [22mINFO:     Uvicorn running on http://127.0.0.1:8191 (Press CTRL+C to quit)
+
+Running 12 tests using 1 worker
+
+[2m[WebServer] [22m[ WARN:1@20.638] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@30.041] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@31.028] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@31.499] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@94.804] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@95.433] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@96.212] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@96.517] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@96.816] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@97.086] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@97.388] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@97.698] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@98.288] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@98.650] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+[2m[WebServer] [22m[ WARN:1@104.005] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+  ok  1 e2e-v5\golden.spec.ts:140:1 › golden path: report, route, assign, measure, approve, repair, supervise, confirm, audit, verify (2.1m)
+  ok  2 e2e-v5\golden.spec.ts:638:1 › Pimpinan and Admin open their own screens with their own accounts (7.2s)
+  ok  3 e2e-v5\golden.spec.ts:654:1 › a wrong code or PIN is refused, staff pages need a sign-in, Lock returns to the PIN, sign-out forgets the device (8.0s)
+  ok  4 e2e-v5\golden.spec.ts:687:1 › Team & Codes: the OM issues a code with a QR, the new person makes a PIN, and revoking locks them out (8.7s)
+  ok  5 e2e-v5\golden.spec.ts:726:1 › the Auditor reads the team and the login log, and cannot change them (3.6s)
+  ok  6 e2e-v5\golden.spec.ts:740:1 › every module opens for each role, and what is outside the role is not there (16.4s)
+  ok  7 e2e-v5\golden.spec.ts:780:1 › the desktop layout shows the side menu, and the phone shows five tabs at most (3.8s)
+  ok  8 e2e-v5\golden.spec.ts:807:1 › the AI briefing, the agency logo and the area on the map really work (12.5s)
+  ok  9 e2e-v5\golden.spec.ts:871:1 › road owner colours are really on the map (5.2s)
+  ok 10 e2e-v5\golden.spec.ts:901:1 › long damage: walking grows the length from GPS, then the live camera opens (8.0s)
+  ok 11 e2e-v5\golden.spec.ts:963:1 › tour and why are public, and every fact names a source (3.9s)
+  ok 12 e2e-v5\golden.spec.ts:981:1 › no sample photos or demo labels are served (4.9s)
+
+  12 passed (3.5m)

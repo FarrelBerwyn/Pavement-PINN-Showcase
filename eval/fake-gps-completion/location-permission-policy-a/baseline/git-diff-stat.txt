@@ -1,0 +1,15 @@
+ .env.example                                       |  12 +-
+ .gitattributes                                     |   4 +
+ CLAUDE.md                                          |   2 +-
+ measurements/recurrence.json                       |   4 +-
+ server/v5/locationRisk.ts                          |  16 +-
+ server/v5/routes.ts                                | 266 ++++++++++++++++++---
+ src/domain/v5/model.ts                             |   3 +
+ .../community-reports/ReportRoadIssueCard.tsx      | 194 ++++++++++++---
+ .../location-integrity/FakeGpsWarningModal.tsx     |  18 +-
+ .../ProfessionalLocationIntegrityPanel.tsx         |  17 +-
+ src/features/roles/StaffPages.tsx                  |  21 +-
+ src/features/roles/submitReport.ts                 |  15 +-
+ tests/unit/fake-gps-warning-modal.test.ts          |  35 ++-
+ tests/unit/v5-capture.test.ts                      |   9 +-
+ 14 files changed, 524 insertions(+), 92 deletions(-)

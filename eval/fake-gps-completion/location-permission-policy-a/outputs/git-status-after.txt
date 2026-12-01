@@ -1,0 +1,59 @@
+ M .env.example
+ M .gitattributes
+ M CLAUDE.md
+ M measurements/recurrence.json
+ M server/v5/locationRisk.ts
+ M server/v5/routes.ts
+ M src/domain/v5/model.ts
+ M src/features/community-reports/ReportRoadIssueCard.tsx
+ M src/features/location-integrity/FakeGpsWarningModal.tsx
+ M src/features/location-integrity/ProfessionalLocationIntegrityPanel.tsx
+ M src/features/roles/StaffPages.tsx
+ M src/features/roles/submitReport.ts
+ M tests/unit/fake-gps-warning-modal.test.ts
+ M tests/unit/v5-capture.test.ts
+?? docs/ANDROID_NATIVE_CONTRACT.md
+?? docs/LOCATION_INTEGRITY_P1.md
+?? docs/LOCATION_INTEGRITY_VALIDATION_CHECKLIST.md
+?? docs/QA_FAKE_GPS_UI_TRACEABILITY_ID.md
+?? docs/anti-spoofing-ui-evidence/citizen-location-permission-denied.png
+?? docs/anti-spoofing-ui-evidence/citizen-mock-warning-time-desktop.png
+?? docs/anti-spoofing-ui-evidence/citizen-mock-warning-time-mobile.png
+?? docs/backlog/
+?? e2e-v5/location-integrity-p1.spec.ts
+?? e2e-v5/location-permission.spec.ts
+?? eval/fake-gps-completion/
+?? inference/kernel.errors.txt
+?? kernel.errors.txt
+?? scripts/location/
+?? server/v5/fusionCalibration.ts
+?? server/v5/fusionScenarios.ts
+?? server/v5/gnssIntelligence.ts
+?? server/v5/locationIntegrityP1.ts
+?? server/v5/locationPreflight.ts
+?? server/v5/locationProtocol.ts
+?? server/v5/locationRiskFusion.ts
+?? server/v5/playIntegrity.ts
+?? src/domain/v5/gpsRequirement.ts
+?? src/domain/v5/locationFusion.ts
+?? src/domain/v5/locationIntegrityP1.ts
+?? src/features/location-integrity/FusionReview.tsx
+?? src/features/location-integrity/LocationIntegrityStatusNotice.tsx
+?? src/features/location-integrity/LocationPermissionNotice.tsx
+?? src/features/location-integrity/P1AssessmentReview.tsx
+?? src/features/location-integrity/locationPreflight.ts
+?? src/features/location-integrity/preflightModel.ts
+?? tests/unit/location-adversarial-profiles.test.ts
+?? tests/unit/location-fusion-scenarios.test.ts
+?? tests/unit/location-gps-required-http.test.ts
+?? tests/unit/location-integrity-fingerprint-http.test.ts
+?? tests/unit/location-integrity-native-gnss-fusion.test.ts
+?? tests/unit/location-integrity-p1-binding.test.ts
+?? tests/unit/location-integrity-p1-status.test.ts
+?? tests/unit/location-integrity-secrets.test.ts
+?? tests/unit/location-integrity-ui-components.test.ts
+?? tests/unit/location-permission-notice.test.ts
+?? tests/unit/location-protocol-http.test.ts
+?? verification/location-fusion-scenarios.json
+?? verification/location-runtime-docker.json
+?? verification/location-runtime-restart.json
