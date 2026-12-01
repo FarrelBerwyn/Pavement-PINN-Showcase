@@ -31,7 +31,11 @@ DET = MODELS / "cv" / "rdd-yolov8n-v1" / "rdd_yolov8.xml"
 DET_INT8 = MODELS / "cv" / "rdd-yolov8n-v1" / "rdd_yolov8_int8.xml"
 SEG = MODELS / "cv" / "crackseg-yolov8s-v1" / "crackseg_yolov8s.xml"
 SURROGATE = {p: MODELS / f"pi-surrogate-v1_{p.lower()}.xml" for p in ("FP32", "FP16", "INT8")}
-PHOTOS = sorted((ROOT / "public" / "dataset-reference").rglob("*.jpg")) + sorted((ROOT / "public" / "test-fixtures").glob("*.jpg"))
+PHOTOS = (
+    sorted((ROOT / "public" / "dataset-reference").rglob("*.jpg"))
+    + sorted((ROOT / "public" / "test-fixtures").glob("*.jpg"))
+    + sorted((ROOT / "tests" / "fixtures" / "dataset-reference").rglob("*.jpg"))
+)
 WARMUP, RUNS = 5, 40
 
 

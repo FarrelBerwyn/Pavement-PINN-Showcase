@@ -84,7 +84,13 @@ def main():
     except Exception:  # noqa: BLE001
         result["commit"] = None
 
-    photo = (ROOT / "public" / "photos" / "jalan-berlubang.jpg").read_bytes()
+    candidates = [
+        ROOT / "public" / "photos" / "jalan-berlubang.jpg",
+        ROOT / "tests" / "fixtures" / "dataset-reference" / "rdd2022" / "D40" / "Czech_000293.jpg",  # pothole
+    ]
+    photo_path = next(p for p in candidates if p.exists())
+    result["inputPhoto"] = photo_path.relative_to(ROOT).as_posix()
+    photo = photo_path.read_bytes()
     import cv2
 
     from app.cv import engine, scene
