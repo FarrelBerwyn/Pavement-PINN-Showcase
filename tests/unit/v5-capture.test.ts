@@ -59,7 +59,13 @@ test('citizen submit presents an explicit location warning and gates send on con
   assert.match(source, /Browser tidak dapat memastikan lokasi fisik/);
   assert.match(source, /checked=\{locationConfirmed\}/);
   assert.match(source, /disabled=\{!locationConfirmed \|\| isSubmitting\}/);
-  assert.match(source, /locationNeedsWarning/);
+  // The warning comes from the backend P1 preflight (no browser-computed status), and the
+  // confirmation names the assessment the citizen saw so the server can bind it.
+  assert.doesNotMatch(source, /locationNeedsWarning/, 'no client-side static location warning');
+  assert.match(source, /<LocationPreflightPanel state=\{preflight\} onRetry=/);
+  assert.match(source, /runLocationPreflight\(snapshot\)/);
+  assert.match(source, /locationConfirmation: confirmationFor\(confirmedCheck, /);
+  assert.match(source, /disabled=\{preflight\.kind === 'IDLE' \|\| preflight\.kind === 'CHECKING'\}/, 'cannot confirm before the backend answers');
 });
 
 test('active citizen submission renders the server location-integrity assessment without calling unavailable normal', () => {
@@ -71,6 +77,26 @@ test('active citizen submission renders the server location-integrity assessment
   assert.match(source, /Pemeriksaan mock-location native tidak tersedia melalui browser/);
   assert.match(source, /Hal ini bukan bukti lokasi fisik/);
   assert.match(source, /setShowLocationConfirmation\(false\); handleDetectGps\(\)/, 'the citizen recheck action requests a new browser fix');
+});
+
+test('spoofing wording is shown only when the backend raised a spoofing indication', () => {
+  const source = fs.readFileSync('src/features/community-reports/ReportRoadIssueCard.tsx', 'utf8');
+  // Raised means SUSPICIOUS or MOCK_DETECTED; NORMAL, LOW_QUALITY, SIGNAL_UNAVAILABLE and an
+  // unavailable check are not.
+  assert.match(source, /const preflightSpoofingRaised = preflight\.kind === 'RESULT' && \(preflight\.assessment\.status === 'SUSPICIOUS' \|\| preflight\.assessment\.status === 'MOCK_DETECTED'\);/);
+  assert.match(source, /const submittedSpoofingRaised = serverLocationIntegrity\?\.status === 'MOCK_DETECTED' \|\| serverP1\?\.status === 'SUSPICIOUS' \|\| serverP1\?\.status === 'MOCK_DETECTED';/);
+  // The Fake GPS reminder lives only in the raised branch of the dialog.
+  const dialog = source.match(/\{preflightSpoofingRaised\s*\?\s*(<p[^]*?<\/p>)\s*:\s*(<p[^]*?<\/p>)\}/);
+  assert.ok(dialog, 'the dialog intro is chosen by preflightSpoofingRaised');
+  assert.match(dialog[1], /Jangan menggunakan Fake GPS/);
+  assert.doesNotMatch(dialog[2], /Fake GPS|manipulasi|mock-location/i);
+  assert.equal(source.match(/Jangan menggunakan Fake GPS/g)?.length, 1, 'no unconditional copy of the reminder');
+  // The mock-location notes after submission sit inside the raised branch only.
+  const after = source.match(/\{submittedSpoofingRaised \? <div data-testid="server-location-integrity-spoofing-note"[^]*?<\/div> : ([^}]*)\}/);
+  assert.ok(after, 'the post-submit notes are gated by submittedSpoofingRaised');
+  assert.match(after[0], /Pemeriksaan mock-location native tidak tersedia melalui browser/);
+  assert.doesNotMatch(after[1], /Fake GPS|manipulasi|mock-location/i);
+  assert.equal(source.match(/Pemeriksaan mock-location native tidak tersedia melalui browser/g)?.length, 1);
 });
 
 test('nonce: reuse and expiry are refused', async () => {
@@ -370,6 +396,7 @@ test('API walkthrough: report to accepted repair, every number from a real path'
   assert.equal(sent.body.data.locationWarningLevel, 'NORMAL');
   assert.deepEqual(sent.body.data.locationIntegrity, {
     assessmentId: persisted.riskAssessments?.at(-1)?.assessmentId,
+    assessedAt: persisted.riskAssessments?.at(-1)?.at,
     assessmentVersion: 1,
     status: 'SIGNAL_UNAVAILABLE',
     quality: 'NOT_ASSESSED',
@@ -641,8 +668,25 @@ test('API ignores every client integrity enum and forged policy/provenance field
   }
 });
 
-test('stale location metadata produces a warning and human evidence path without exposing risk internals', async () => {
+test('Policy A: a citizen stale GPS fix is refused before any side effect; the photo stays usable with a fresh fix', async () => {
   const device = (await call('/api/v5/session/device', { body: {} })).body.data.token;
+  const evidenceId = await shot(device, 'stale-citizen', 'OVERVIEW');
+  const casesBefore = apiStore.list().length;
+  const staleAt = new Date(Date.now() - 10 * 60_000).toISOString();
+  const refused = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -8.6, lon: 115.3, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: staleAt, locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.equal(refused.body.error.code, 'LOCATION_GPS_REQUIRED');
+  assert.equal(refused.body.error.rule, 'GPS_FIX_STALE');
+  assert.equal(apiStore.list().length, casesBefore, 'no case is created');
+  // The refusal ran before the photo was claimed: the same photo goes in with a fresh fix.
+  const fresh = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -8.6, lon: 115.3, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+});
+
+test('stale location metadata (staff path) produces a shadow warning without exposing risk internals', async () => {
+  // Policy A applies to citizen reports; staff roles keep the shadow-only path for stale metadata.
+  // (The citizen evidence-request path, AWAITING_EVIDENCE, is covered by the photo-evidence test above.)
+  const device = await login('ACC-INSPECT');
   const evidenceId = await shot(device, 'stale-location', 'OVERVIEW');
   const staleAt = new Date(Date.now() - 10 * 60_000).toISOString();
   const response = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [evidenceId], lat: -8.6, lon: 115.3, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: staleAt, locationConfirmation: { confirmed: true, at: new Date().toISOString() } } });
@@ -651,7 +695,7 @@ test('stale location metadata produces a warning and human evidence path without
   assert.equal(response.body.data.locationIntegrity.status, 'SUSPICIOUS');
   assert.equal(response.body.data.locationIntegrity.freshness, 'STALE_OR_INVALID');
   assert.ok(response.body.data.locationIntegrity.reasonCodes.includes('LOCATION_TIME_SUSPICIOUS'));
-  assert.equal(response.body.data.reviewStatus, 'AWAITING_EVIDENCE');
+  assert.notEqual(response.body.data.reviewStatus, null, 'routed to human review, never rejected');
   assert.equal('verification' in response.body.data, false);
   const stored = apiStore.get(response.body.data.caseId)!;
   assert.ok(stored.fraudReview?.signals.includes('LOCATION_TIME_SUSPICIOUS'));
@@ -694,19 +738,26 @@ test('shadow location data never blocks a report and missing GPS is unavailable,
   const claim = apiStore.eventsFor(first.body.data.caseId, 'prod').find((e) => e.type === 'location.claim_recorded')!;
   assert.equal(claim.payload.gps_samples_status, 'IGNORED_INVALID');
 
-  // 2. A map pin carries no GPS accuracy (the client sends 999): unavailable, not "suspicious".
-  const pin = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'map-pin', 'OVERVIEW')], lat: -6.9175, lon: 107.6191, accuracyM: 999, locationSource: 'map_pin', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
+  // 2. Policy A: a citizen map pin never replaces the device GPS fix. It is refused as an
+  //    eligibility rule, not as suspicion. A staff map pin (no GPS accuracy, the client sends 999)
+  //    stays unavailable, not "suspicious".
+  const pinRefused = await call('/api/v5/cases', { token: device, body: { mode: 'SINGLE', evidenceIds: [await shot(device, 'map-pin-citizen', 'OVERVIEW')], lat: -6.9175, lon: 107.6191, accuracyM: 999, locationSource: 'map_pin', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
+  assert.equal(pinRefused.status, 400, JSON.stringify(pinRefused.body));
+  assert.equal(pinRefused.body.error.code, 'LOCATION_GPS_REQUIRED');
+  assert.equal(pinRefused.body.error.rule, 'GPS_SOURCE_REQUIRED');
+  const staff = await login('ACC-INSPECT');
+  const pin = await call('/api/v5/cases', { token: staff, body: { mode: 'SINGLE', evidenceIds: [await shot(staff, 'map-pin', 'OVERVIEW')], lat: -6.9175, lon: 107.6191, accuracyM: 999, locationSource: 'map_pin', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
   assert.equal(pin.status, 200, JSON.stringify(pin.body));
   assert.notEqual(pin.body.data.locationIntegrity.status, 'SUSPICIOUS');
   assert.ok(!pin.body.data.locationIntegrity.reasonCodes.includes('GPS_ACCURACY_LOW'));
   assert.ok(pin.body.data.locationIntegrity.reasonCodes.includes('DEVICE_GPS_SIGNAL_UNAVAILABLE'));
   assert.ok(!(apiStore.get(pin.body.data.caseId)!.fraudReview?.signals ?? []).includes('GPS_ACCURACY_LOW'));
 
-  // 3. A real GPS report shortly after a map pin far away is not "implausible travel": the pin was never a position.
-  //    (A fresh device, so its only earlier report is the pin.)
+  // 3. A real GPS report shortly after a refused map pin far away is not "implausible travel":
+  //    the refused pin left no history. (A fresh device, so it has no earlier report at all.)
   const traveller = (await call('/api/v5/session/device', { body: {} })).body.data.token;
   const pinFirst = await call('/api/v5/cases', { token: traveller, body: { mode: 'SINGLE', evidenceIds: [await shot(traveller, 'pin-bandung', 'OVERVIEW')], lat: -6.9175, lon: 107.6191, accuracyM: 999, locationSource: 'map_pin', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation() } });
-  assert.equal(pinFirst.status, 200, JSON.stringify(pinFirst.body));
+  assert.equal(pinFirst.status, 400, JSON.stringify(pinFirst.body));
   const gps = [{ sequence: 1, lat: -6.2001, lon: 106.8501, accuracyM: 8, t: Date.now() - 1_000, speedMps: null, altitudeM: null, headingDeg: null }];
   const after = await call('/api/v5/cases', { token: traveller, body: { mode: 'SINGLE', evidenceIds: [await shot(traveller, 'after-pin', 'OVERVIEW')], lat: -6.2001, lon: 106.8501, accuracyM: 8, locationSource: 'device_gps', locationCapturedAt: new Date().toISOString(), locationConfirmation: confirmation(), captureSessionId: '33333333-4444-4555-8666-777777777777', gpsSamples: gps } });
   assert.equal(after.status, 200, JSON.stringify(after.body));

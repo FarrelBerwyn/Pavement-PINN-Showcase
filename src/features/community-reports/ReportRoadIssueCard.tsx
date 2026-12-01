@@ -1,7 +1,10 @@
 import { LongDamageWalk, type LongDamageTrace } from './LongDamageWalk';
 import { RoadOwnerCard } from '../road-owner/RoadOwnerCard';
-import { submitReport, type CitizenLocationIntegritySummary } from '../roles/submitReport';
+import { submitReport, type CitizenLocationIntegritySummary, type SubmittedP1View } from '../roles/submitReport';
 import { enqueueFakeGpsWarning } from '../location-integrity/FakeGpsWarningModal';
+import { confirmationFor, runLocationPreflight, type PreflightSnapshot, type PreflightState } from '../location-integrity/locationPreflight';
+import { LocationIntegrityStatusNotice, LocationPreflightPanel } from '../location-integrity/LocationIntegrityStatusNotice';
+import { LocationPermissionNotice } from '../location-integrity/LocationPermissionNotice';
 import { Pavi } from '../../components/brand/Pavi';
 import { readPavi } from '../../components/brand/paviPrefs';
 import { nearestSegment } from '../../domain/geo/nearestSegment';
@@ -42,7 +45,9 @@ import type { CvAnalysis, CvJobStage, CvJobView, CvSeverityLevel } from '../../t
 import { AiPhotoScan } from './AiPhotoScan';
 import { LiveAiOverlay } from './LiveAiOverlay';
 import { useSpeedLock, SPEED_LIMIT_KMH } from '../location/speedLock';
-import { lastDeviceFix } from '../location/deviceLocation';
+import { GPS_REQUIREMENT_COPY, checkGpsRequirement, type GpsRequirementRule } from '../../domain/v5/gpsRequirement';
+import { V5ApiError } from '../roles/api';
+import { IMAGE_SERVICE_DOWN_CODES, captureErrorCopy } from '../roles/captureErrors';
 import { ReportExtraAngles, extraViewsPayload, type ExtraShots } from './ReportExtraAngles';
 import { CV_STAGE_LABELS, CvClientError, checkImageInput, normalizePhoto, runCvAnalysis } from './cvClient';
 
@@ -240,6 +245,15 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
 
   const [isGpsLoading, setIsGpsLoading] = useState<boolean>(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  // A denied permission stays on screen (with the steps to allow it) until a fix arrives or the
+  // browser reports it granted. Other GPS errors also stay until a fix arrives or the next try:
+  // a report needs a device fix, so a message must not vanish while there is still none.
+  const [gpsPermissionDenied, setGpsPermissionDenied] = useState(false);
+  const [gpsWatchKey, setGpsWatchKey] = useState(0);
+  const gpsRequestInFlightRef = useRef(false);
+  // Policy A: "Kirim laporan" stays disabled until this form session has its own device fix.
+  // Freshness, accuracy and capture time are checked again on the snapshot at submission.
+  const hasDeviceFix = reportLocation.source === 'device_gps' && !!reportLocation.capturedAt && !gpsPermissionDenied;
 
   const nearest = (point: [number, number]) => nearestSegment(roadSegments, point);
   const labelFor = (point: [number, number]) => {
@@ -328,6 +342,14 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
   const [createdReportId, setCreatedReportId] = useState<string>('');
   // Server-issued location-integrity summary for the success screen; never computed in the browser.
   const [serverLocationIntegrity, setServerLocationIntegrity] = useState<CitizenLocationIntegritySummary | null>(null);
+  // Persisted P1 assessment of the submission (backend), and the pre-submit check the citizen confirms.
+  const [serverP1, setServerP1] = useState<SubmittedP1View | null>(null);
+  const [preflight, setPreflight] = useState<PreflightState>({ kind: 'IDLE' });
+  // Spoofing wording (Fake GPS reminder, mock-location notes) is shown only when the backend raised a
+  // spoofing indication. A citizen whose check found nothing sees no warning.
+  const preflightSpoofingRaised = preflight.kind === 'RESULT' && (preflight.assessment.status === 'SUSPICIOUS' || preflight.assessment.status === 'MOCK_DETECTED');
+  const submittedSpoofingRaised = serverLocationIntegrity?.status === 'MOCK_DETECTED' || serverP1?.status === 'SUSPICIOUS' || serverP1?.status === 'MOCK_DETECTED';
+  const preflightSeqRef = useRef(0);
   // Submission waits for the workflow store; success is shown only after it saved the report.
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -351,9 +373,42 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
       const samples = gpsSamplesRef.current;
       samples.push({ lat: c.latitude, lon: c.longitude, accuracyM: c.accuracy, t: pos.timestamp, speedMps: Number.isFinite(c.speed) ? c.speed : null, altitudeM: Number.isFinite(c.altitude) ? c.altitude : null, headingDeg: Number.isFinite(c.heading) ? c.heading : null, sequence: samples.length ? samples[samples.length - 1].sequence + 1 : 1 });
       if (samples.length > 12) samples.shift();
-    }, () => undefined, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
+      setGpsPermissionDenied(false);
+      setGpsError(null);
+      // The device delivers positions again but this session has no stored fix yet (it was denied
+      // or unavailable earlier): take one now. The in-flight guard keeps it to one request.
+      if (!lastGpsPointRef.current) detectGpsRef.current();
+    }, (err) => {
+      // Any other error means the permission is granted (the location service is off or has no fix).
+      setGpsPermissionDenied(err.code === err.PERMISSION_DENIED);
+    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
     return () => navigator.geolocation.clearWatch(watch);
-  }, [isOpen]);
+  }, [isOpen, gpsWatchKey]);
+
+  // When the citizen allows location in the browser settings, restart the sample trail and take a
+  // fix without waiting for them to press "Coba lagi" (where the Permissions API reports changes).
+  const detectGpsRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (!isOpen || !gpsPermissionDenied || !navigator.permissions?.query) return;
+    let status: PermissionStatus | null = null;
+    let cancelled = false;
+    const onChange = () => {
+      if (status?.state !== 'granted') return;
+      // The notice stays until the GPS answers: a fix clears it, a provider error replaces it with
+      // the "GPS not available" message. Granted permission is not an acquired position.
+      setGpsWatchKey((key) => key + 1);
+      detectGpsRef.current();
+    };
+    navigator.permissions.query({ name: 'geolocation' }).then((result) => {
+      if (cancelled) return;
+      status = result;
+      result.addEventListener('change', onChange);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      status?.removeEventListener('change', onChange);
+    };
+  }, [isOpen, gpsPermissionDenied]);
 
   // GPS first: a report is filed where the reporter stands, so the position is taken from the
   // device as soon as the form opens (the pin below is only shown until the fix arrives).
@@ -363,7 +418,6 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
         handleReset();
       }
       lastGpsPointRef.current = null;
-      handleDetectGps();
       const targetPin = initialCoordinates || selectedSegment?.coordinates;
       if (targetPin) {
         const initialAddr = selectedSegment ? `${selectedSegment.name}, ${selectedSegment.province}` : labelFor(targetPin);
@@ -375,7 +429,14 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
         });
         setGpsError(null);
         performReverseGeocode(targetPin);
+      } else {
+        // Policy A: a fix from an earlier form session never counts for this report. Keep the point
+        // only as a map position until this session's own fix arrives.
+        setReportLocation((prev) => prev.source === 'device_gps' ? { latitude: prev.latitude, longitude: prev.longitude, source: 'map_pin', address: prev.address } : prev);
       }
+      // After the placeholder pin: a synchronous failure (no Geolocation API) sets its explanation here,
+      // and the pin step above must not clear it again with setGpsError(null).
+      handleDetectGps();
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
@@ -417,7 +478,9 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
 
   // Explicit GPS calibration when user clicks "Perbarui GPS"
   const handleDetectGps = () => {
-    if (isGpsLoading) return;
+    // The ref closes the gap before the isGpsLoading re-render: repeated taps on "Coba lagi" or
+    // "Perbarui GPS" never start a second request while one is running.
+    if (isGpsLoading || gpsRequestInFlightRef.current) return;
     setGpsError(null);
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -425,15 +488,10 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
       return;
     }
 
+    gpsRequestInFlightRef.current = true;
     setIsGpsLoading(true);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setIsGpsLoading(false);
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const acc = pos.coords.accuracy;
-
+    const applyFix = (lat: number, lng: number, acc: number, timestamp: number) => {
         // Strict coordinates validation (-90 to 90, -180 to 180, not NaN)
         if (
           typeof lat !== 'number' ||
@@ -451,13 +509,15 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
 
         const newPoint: [number, number] = [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
         lastGpsPointRef.current = newPoint;
+        setGpsPermissionDenied(false);
+        setGpsError(null);
 
         setReportLocation({
           latitude: newPoint[0],
           longitude: newPoint[1],
           accuracyMeters: acc,
           source: 'device_gps',
-          capturedAt: new Date(pos.timestamp).toISOString(),
+          capturedAt: new Date(timestamp).toISOString(),
           address: labelFor(newPoint)
         });
 
@@ -466,19 +526,40 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
 
         // Perform reverse geocoding on the calibrated coordinates
         performReverseGeocode(newPoint);
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        gpsRequestInFlightRef.current = false;
+        setIsGpsLoading(false);
+        applyFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, pos.timestamp);
       },
       (err) => {
+        gpsRequestInFlightRef.current = false;
         setIsGpsLoading(false);
-        let message = 'Gagal mengambil lokasi GPS.';
+        // A running watchPosition (the GPS sample trail) can starve a one-shot request, which then
+        // times out (reproduced in Chromium). Use the watch's own freshest device fix instead of
+        // silently keeping an older point, so "Periksa kembali" really moves to the current fix.
+        const latest = gpsSamplesRef.current[gpsSamplesRef.current.length - 1];
+        if (err.code === err.TIMEOUT && latest && Date.now() - latest.t <= 30_000) {
+          applyFix(latest.lat, latest.lon, latest.accuracyM, latest.t);
+          return;
+        }
         if (err.code === err.PERMISSION_DENIED) {
-          message = 'Izin lokasi ditolak. Periksa pengaturan browser Anda.';
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          message = 'Sinyal GPS perangkat tidak tersedia saat ini.';
+          // Persistent notice with the steps; no self-clearing toast.
+          setGpsPermissionDenied(true);
+          return;
+        }
+        // Permission is granted but there is still no position (location service off, no signal):
+        // the message stays until a fix arrives or the citizen tries again.
+        setGpsPermissionDenied(false);
+        let message = 'Gagal mengambil lokasi GPS.';
+        if (err.code === err.POSITION_UNAVAILABLE) {
+          message = 'Sinyal GPS perangkat tidak tersedia saat ini. Pastikan layanan lokasi (GPS) perangkat aktif, lalu ketuk Perbarui GPS.';
         } else if (err.code === err.TIMEOUT) {
           message = 'Waktu permintaan GPS habis. Coba lagi di area terbuka.';
         }
         setGpsError(message);
-        setTimeout(() => setGpsError(null), 5000);
       },
       {
         enableHighAccuracy: true,
@@ -486,6 +567,13 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
         maximumAge: 0
       }
     );
+  };
+  detectGpsRef.current = handleDetectGps;
+
+  /** "Coba lagi" on the permission notice: restart the sample trail too, it stopped on the denial. */
+  const retryGpsAfterPermission = () => {
+    setGpsWatchKey((key) => key + 1);
+    handleDetectGps();
   };
 
   // Stop camera stream & cancel in-flight geocode requests when component closes or unmounts
@@ -691,6 +779,9 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
   const handleReset = () => {
     setCreatedReportId('');
     setServerLocationIntegrity(null);
+    setServerP1(null);
+    preflightSeqRef.current += 1;
+    setPreflight({ kind: 'IDLE' });
     setShowLocationConfirmation(false);
     setLocationConfirmed(false);
     setLongTrace(null);
@@ -748,18 +839,68 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
   };
 
   // Submit Final Report
+  // The location evidence is frozen when the check starts: the backend assesses this snapshot and the
+  // submission sends the same snapshot, so the confirmed assessment and the report cannot diverge.
+  // A newer check (or a recheck) invalidates older answers by request id.
+  const startLocationPreflight = async () => {
+    const requestId = ++preflightSeqRef.current;
+    const snapshot: PreflightSnapshot = {
+      lat: reportLocation.latitude,
+      lon: reportLocation.longitude,
+      accuracyM: gpsAccuracy ?? 999,
+      locationSource: reportLocation.source,
+      locationCapturedAt: reportLocation.capturedAt ?? null,
+      // One capture session for the check and the report, with or without a sample trail.
+      captureSessionId: captureSessionRef.current || (captureSessionRef.current = crypto.randomUUID()),
+      ...(gpsSamplesRef.current.length ? { gpsSamples: gpsSamplesRef.current.slice() } : {})
+    };
+    setPreflight({ kind: 'CHECKING', requestId, snapshot });
+    try {
+      const assessment = await runLocationPreflight(snapshot);
+      if (preflightSeqRef.current === requestId) setPreflight({ kind: 'RESULT', requestId, snapshot, assessment });
+    } catch (error) {
+      if (preflightSeqRef.current === requestId) setPreflight({ kind: 'UNAVAILABLE', requestId, snapshot, message: error instanceof Error ? error.message : 'server tidak menjawab' });
+    }
+  };
+  const invalidatePreflight = () => {
+    preflightSeqRef.current += 1;
+    setPreflight({ kind: 'IDLE' });
+    setLocationConfirmed(false);
+  };
+
+  /**
+   * Policy A guard for one location claim. A stale fix starts a fresh request right away; any other
+   * failure asks for a fix. Report content is kept: only the location step is repeated.
+   */
+  const gpsBlocked = (claim: { locationSource: unknown; lat: unknown; lon: unknown; accuracyM: unknown; capturedAt: unknown }): boolean => {
+    const check = checkGpsRequirement(claim, Date.now());
+    if (check.ok || !check.rule) return false;
+    setSubmitError(GPS_REQUIREMENT_COPY[check.rule]);
+    if (check.rule === 'GPS_FIX_STALE' || check.rule === 'GPS_TIMESTAMP_MISSING') handleDetectGps();
+    return true;
+  };
+
   const handleSubmitReport = () => {
+    setSubmitError(null);
+    // Checked before the confirmation dialog opens: no pre-submit check runs for a claim the server
+    // would refuse anyway.
+    if (gpsBlocked({ locationSource: reportLocation.source, lat: reportLocation.latitude, lon: reportLocation.longitude, accuracyM: gpsAccuracy, capturedAt: reportLocation.capturedAt })) return;
     setLocationConfirmed(false);
     setShowLocationConfirmation(true);
+    void startLocationPreflight();
   };
 
   const submitReportAfterLocationConfirmation = async () => {
     if (!locationConfirmed) return;
+    // Only a finished check (a backend result, or an explicit "check unavailable") can be confirmed.
+    if (preflight.kind !== 'RESULT' && preflight.kind !== 'UNAVAILABLE') return;
+    const confirmedCheck = preflight;
+    const snapshot = confirmedCheck.snapshot;
     setShowLocationConfirmation(false);
     if (isSubmitting) return;
 
-    const lat = reportLocation.latitude;
-    const lng = reportLocation.longitude;
+    const lat = snapshot.lat;
+    const lng = snapshot.lon;
     if (
       typeof lat !== 'number' ||
       typeof lng !== 'number' ||
@@ -774,15 +915,11 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
       return;
     }
 
-    // A report is filed where the reporter stands: only a fresh GPS fix is accepted, never a
-    // pin moved on the map or a typed address.
-    const gps = lastGpsPointRef.current ?? lastDeviceFix(2 * 60_000)?.coordinates ?? null;
-    if (!gps) {
-      setSubmitError('Laporan harus dikirim dari lokasi kerusakan. Izinkan akses lokasi (GPS), lalu coba lagi.');
-      handleDetectGps();
-      return;
-    }
-    const finalCoordinates: [number, number] = gps;
+    // Policy A: a report is filed where the reporter stands. The guard checks the exact snapshot that
+    // is sent (source, coordinates, accuracy, capture time, freshness), so a pin moved on the map, a
+    // typed address or a fix from an earlier session cannot ride along. The server checks it again.
+    if (gpsBlocked({ locationSource: snapshot.locationSource, lat, lon: lng, accuracyM: snapshot.accuracyM, capturedAt: snapshot.locationCapturedAt })) return;
+    const finalCoordinates: [number, number] = [lat, lng];
     const targetSeg = nearest(finalCoordinates) ?? roadSegments[0];
 
     const chosenSeverity = customSeverity || modelSeverity;
@@ -861,11 +998,12 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
         extraEvidenceIds: [...Object.values(extraShots).flatMap((x) => (x?.evidenceId ? [x.evidenceId] : [])), ...(longTrace?.photoIds ?? [])],
         latitude: lat,
         longitude: lng,
-        accuracyM: gpsAccuracy,
-        locationSource: reportLocation.source,
-        locationCapturedAt: reportLocation.capturedAt ?? null,
-        locationConfirmation: { confirmed: true, at: new Date().toISOString() },
-        ...(gpsSamplesRef.current.length ? { captureSessionId: captureSessionRef.current, gpsSamples: gpsSamplesRef.current.slice() } : {}),
+        accuracyM: snapshot.accuracyM,
+        locationSource: snapshot.locationSource,
+        locationCapturedAt: snapshot.locationCapturedAt,
+        locationConfirmation: confirmationFor(confirmedCheck, new Date().toISOString()),
+        captureSessionId: snapshot.captureSessionId,
+        ...(snapshot.gpsSamples?.length ? { gpsSamples: snapshot.gpsSamples } : {}),
         classGuess: damageChoice.taxonomyCode ?? null,
         sizeBand: effectiveSeverity === 'SEVERE' || effectiveSeverity === 'CRITICAL' ? 'L' : effectiveSeverity === 'MODERATE' ? 'M' : 'S',
         note: notes.trim(),
@@ -873,9 +1011,23 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
       });
       setCreatedReportId(sent.publicCode);
       setServerLocationIntegrity(sent.locationIntegrity);
+      setServerP1(sent.locationIntegrityP1 ?? null);
       enqueueFakeGpsWarning(sent.locationIntegrity);
       setCurrentState('SUCCESS');
     } catch (e) {
+      // The server's own Policy A check (the same rule): show its reason; the report content stays.
+      if (e instanceof V5ApiError && e.code === 'LOCATION_GPS_REQUIRED' && e.rule && Object.hasOwn(GPS_REQUIREMENT_COPY, e.rule)) {
+        setSubmitError(GPS_REQUIREMENT_COPY[e.rule as GpsRequirementRule]);
+        if (e.rule === 'GPS_FIX_STALE' || e.rule === 'GPS_TIMESTAMP_MISSING') handleDetectGps();
+        return;
+      }
+      // Photo not stored (face-blurring service down): Indonesian text; the form keeps everything,
+      // so sending again later needs no re-entry.
+      const photoRefusal = captureErrorCopy(e);
+      if (photoRefusal) {
+        setSubmitError(photoRefusal);
+        return;
+      }
       setSubmitError(/GPS accuracy|no GPS/i.test((e as Error).message) ? 'Lokasi belum akurat. Pindah ke tempat terbuka, tunggu sebentar, lalu kirim lagi.' : /sinyal|fetch/i.test((e as Error).message) ? 'Tidak ada sinyal. Coba kirim lagi saat sinyal kembali.' : (e as Error).message);
     } finally {
       setIsSubmitting(false);
@@ -901,8 +1053,6 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
   const effectiveSeverity: ReportSeverity | null = customSeverity || modelSeverity;
   const processingStageText = cvJob ? CV_STAGE_LABELS[cvJob.stage] ?? cvJob.stage : 'Memeriksa foto...';
   const progressPercent = 65;
-  const locationAgeMs = reportLocation.capturedAt ? Date.now() - Date.parse(reportLocation.capturedAt) : null;
-  const locationNeedsWarning = (gpsAccuracy !== null && gpsAccuracy > 50) || locationAgeMs === null || !Number.isFinite(locationAgeMs) || locationAgeMs > 5 * 60_000 || locationAgeMs < -60_000;
 
   return (
     <>
@@ -1291,8 +1441,10 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
                       </button>
                     </div>
 
-                    {gpsError && (
-                      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300 animate-in fade-in">
+                    {gpsPermissionDenied && <LocationPermissionNotice onRetry={retryGpsAfterPermission} retrying={isGpsLoading} />}
+
+                    {gpsError && !gpsPermissionDenied && (
+                      <div role="status" className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300 animate-in fade-in" data-testid="gps-error-input">
                         <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
                         <span>{gpsError}</span>
                       </div>
@@ -1367,9 +1519,16 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
                           <AlertCircle className="w-4 h-4 shrink-0" />
                           <span>AI sedang tidak aktif</span>
                         </div>
-                        <p className="text-slate-300 leading-relaxed text-[11px]">
-                          Foto Anda tetap tersimpan. Pilih sendiri jenis kerusakannya, petugas akan memeriksanya.
+                        <p className="text-slate-300 leading-relaxed text-[11px]" data-testid="cv-unavailable-note">
+                          Foto Anda tetap ada di formulir ini. Pilih sendiri jenis kerusakannya, petugas akan memeriksanya.
                         </p>
+                        {/* The same service blurs faces before a photo can be stored: say so before the
+                            citizen fills in the rest, instead of promising the photo is saved. */}
+                        {IMAGE_SERVICE_DOWN_CODES.has(cvError.code) && (
+                          <p className="text-slate-300 leading-relaxed text-[11px]" data-testid="cv-unavailable-privacy-note">
+                            Layanan foto yang juga menyamarkan wajah tampaknya sedang tidak aktif, jadi laporan mungkin belum bisa dikirim. Isi laporan tidak hilang; Anda bisa mengirimnya lagi setelah layanan pulih.
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -1541,6 +1700,21 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
                       </span>
                       <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
                     </button>
+                    {/* The usual path skips the INPUT step, so the GPS notices must show here too. */}
+                    {gpsPermissionDenied && <LocationPermissionNotice onRetry={retryGpsAfterPermission} retrying={isGpsLoading} />}
+                    {gpsError && !gpsPermissionDenied && (
+                      <div role="status" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300" data-testid="gps-error-review">
+                        <AlertCircle className="mt-0.5 w-4 h-4 shrink-0 text-rose-400" />
+                        <span className="flex-1">{gpsError}</span>
+                        <button type="button" onClick={handleDetectGps} disabled={isGpsLoading} className="shrink-0 font-semibold text-amber-300 underline disabled:opacity-60" data-testid="gps-error-retry">Perbarui GPS</button>
+                      </div>
+                    )}
+                    {hasDeviceFix && !gpsError && (
+                      <p role="status" className="flex items-center gap-2 text-xs text-emerald-300" data-testid="gps-fix-ok" data-captured-at={reportLocation.capturedAt ?? ''}>
+                        <Check aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        <span>Lokasi GPS perangkat diperoleh{gpsAccuracy !== null ? ` · akurasi ±${Math.round(gpsAccuracy)} m` : ''}{reportLocation.capturedAt ? ` · pukul ${new Date(reportLocation.capturedAt).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB` : ''}</span>
+                      </p>
+                    )}
                   </div>
 
                   {/* Notes */}
@@ -1561,9 +1735,17 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
                 </div>
 
                 <div className="pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-3">
-                  <button type="button" onClick={handleSubmitReport} disabled={isSubmitting || longNeedsPhotos || Object.values(extraShots).some((x) => x?.state === "analysing")} aria-busy={isSubmitting} className={PRIMARY}>
+                  <button type="button" onClick={handleSubmitReport} disabled={isSubmitting || !hasDeviceFix || longNeedsPhotos || Object.values(extraShots).some((x) => x?.state === "analysing")} aria-busy={isSubmitting} className={PRIMARY} data-testid="report-submit">
                     {isSubmitting ? 'Mengirim laporan…' : 'Kirim laporan'}
                   </button>
+                  {!hasDeviceFix && (
+                    <div className={`${HINT} text-center space-y-1`} data-testid="gps-required-hint">
+                      <p>Kirim laporan aktif setelah lokasi GPS perangkat diperoleh. Isi laporan Anda tetap ada di formulir ini.</p>
+                      {!gpsPermissionDenied && !gpsError && (
+                        <button type="button" onClick={handleDetectGps} disabled={isGpsLoading} className="font-semibold text-amber-300 underline disabled:opacity-60" data-testid="gps-required-refresh">{isGpsLoading ? 'Mencari GPS…' : 'Perbarui GPS'}</button>
+                      )}
+                    </div>
+                  )}
                   {submitError && (
                     <p role="alert" className={ERROR}>
                       <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1572,13 +1754,16 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
                   )}
                   <p className={`${HINT} text-center`}>Laporan diperiksa petugas sebelum ditindaklanjuti.</p>
                 </div>
-                {showLocationConfirmation && <div role="dialog" aria-modal="true" aria-labelledby="location-confirm-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4">
-                  <div className={`${CARD} w-full max-w-md space-y-4 p-5`}>
+                {showLocationConfirmation && <div role="dialog" aria-modal="true" aria-labelledby="location-confirm-title" className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/80 p-4 sm:items-center">
+                  <div className={`${CARD} my-auto w-full max-w-md space-y-4 p-5 text-white`}>
                     <h3 id="location-confirm-title" className="text-lg font-semibold">Konfirmasi lokasi sebelum mengirim</h3>
-                    <p className="text-sm text-slate-200">Pastikan lokasi GPS yang Anda kirim merupakan lokasi aktual tempat Anda mengambil foto atau melaporkan kerusakan jalan. Jangan menggunakan Fake GPS atau aplikasi manipulasi lokasi. Browser tidak dapat memastikan lokasi fisik atau mendeteksi semua aplikasi manipulasi lokasi.</p>
-                    {locationNeedsWarning && <p role="status" className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">Akurasi lokasi rendah atau waktu lokasi tidak tersedia/tidak sesuai. Pastikan titik yang dikirim benar. Ketidakpastian ini tidak otomatis menolak laporan; petugas dapat memeriksanya.</p>}
-                    <label className="flex gap-3 text-sm"><input type="checkbox" checked={locationConfirmed} onChange={(e) => setLocationConfirmed(e.target.checked)} /><span>Saya mengonfirmasi bahwa lokasi yang dikirim mewakili lokasi aktual saya.</span></label>
-                    <div className="flex gap-2"><button className="v5-btn" type="button" onClick={() => { setShowLocationConfirmation(false); handleDetectGps(); }}>Periksa kembali</button><button className="v5-btn v5-btn-primary" type="button" disabled={!locationConfirmed || isSubmitting} onClick={() => void submitReportAfterLocationConfirmation()}>Konfirmasi dan kirim</button></div>
+                    {preflightSpoofingRaised
+                      ? <p className="text-sm text-slate-200" data-testid="location-confirm-spoofing-reminder">Pastikan lokasi GPS yang Anda kirim merupakan lokasi aktual tempat Anda mengambil foto atau melaporkan kerusakan jalan. Jangan menggunakan Fake GPS atau aplikasi manipulasi lokasi. Browser tidak dapat memastikan lokasi fisik atau mendeteksi semua aplikasi manipulasi lokasi.</p>
+                      : <p className="text-sm text-slate-200" data-testid="location-confirm-intro">Pastikan lokasi yang dikirim adalah lokasi tempat Anda mengambil foto kerusakan jalan.</p>}
+                    {/* Backend P1 result for the exact snapshot that will be sent; no browser-side status. */}
+                    <LocationPreflightPanel state={preflight} onRetry={() => { setLocationConfirmed(false); void startLocationPreflight(); }} />
+                    <label className="flex gap-3 text-sm"><input type="checkbox" data-testid="location-confirm-checkbox" disabled={preflight.kind === 'IDLE' || preflight.kind === 'CHECKING'} checked={locationConfirmed} onChange={(e) => setLocationConfirmed(e.target.checked)} /><span>{preflight.kind === 'RESULT' && (preflight.assessment.status === 'SUSPICIOUS' || preflight.assessment.status === 'MOCK_DETECTED') ? 'Saya sudah memeriksa pin dan mengonfirmasi bahwa lokasi yang dikirim mewakili lokasi aktual saya.' : 'Saya mengonfirmasi bahwa lokasi yang dikirim mewakili lokasi aktual saya.'}</span></label>
+                    <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-white/20 bg-white/[0.06] px-3 py-2 text-sm font-semibold text-white" type="button" onClick={() => { invalidatePreflight(); setShowLocationConfirmation(false); handleDetectGps(); }}>Periksa kembali</button><button className="min-h-11 rounded-xl bg-amber-400 px-3 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50" type="button" disabled={!locationConfirmed || isSubmitting} onClick={() => void submitReportAfterLocationConfirmation()}>Konfirmasi dan kirim</button></div>
                   </div>
                 </div>}
               </div>
@@ -1630,18 +1815,27 @@ export const ReportRoadIssueCard: React.FC<ReportRoadIssueCardProps> = ({
                   </div>
 
                   {serverLocationIntegrity && (
-                    <div className={`${CARD} px-4 py-3 space-y-1`} data-testid="server-location-integrity" data-status={serverLocationIntegrity.status}>
-                      <p className={HINT}>Pemeriksaan lokasi oleh server</p>
-                      <p className="text-sm text-white">
-                        {serverLocationIntegrity.status === 'MOCK_DETECTED'
-                          ? 'Server mencatat indikator mock-location. Petugas akan memeriksa laporan ini secara manual.'
-                          : serverLocationIntegrity.status === 'SUSPICIOUS'
-                            ? 'Kualitas atau waktu sinyal lokasi kurang baik. Laporan tetap diterima dan dapat diperiksa petugas.'
-                            : serverLocationIntegrity.status === 'NORMAL_SIGNAL'
-                              ? 'Tidak ada indikator mock-location yang dilaporkan perangkat.'
-                              : 'Sinyal integritas lokasi tidak tersedia. Laporan tetap diterima.'}
-                      </p>
-                      <p className={HINT}>Pemeriksaan mock-location native tidak tersedia melalui browser. Hal ini bukan bukti lokasi fisik, dan tidak menolak laporan secara otomatis.</p>
+                    <div className={`${CARD} px-4 py-3 space-y-2`} data-testid="server-location-integrity" data-status={serverLocationIntegrity.status} data-p1-status={serverP1?.status ?? ''}>
+                      <p className={HINT}>Pemeriksaan lokasi oleh server · laporan {createdReportId}</p>
+                      {/* The stored submission assessment; the same id the reviewer sees. */}
+                      {serverP1 && <LocationIntegrityStatusNotice assessment={serverP1} testId="server-location-integrity-p1" />}
+                      {serverP1 && serverP1.confirmedAssessmentId && preflight.kind === 'RESULT' && preflight.assessment.assessmentId === serverP1.confirmedAssessmentId && preflight.assessment.status !== serverP1.status && (
+                        <p className={HINT} data-testid="server-location-integrity-updated">Hasil diperbarui saat laporan diterima (foto dan data lengkap ikut diperiksa). Status sebelum kirim: {preflight.assessment.status}.</p>
+                      )}
+                      {/* Device-signal and mock-location notes only when a spoofing indication was raised. */}
+                      {submittedSpoofingRaised ? <div data-testid="server-location-integrity-spoofing-note" className="space-y-2">
+                        <p className={HINT}>Sinyal perangkat:</p>
+                        <p className="text-sm text-white">
+                          {serverLocationIntegrity.status === 'MOCK_DETECTED'
+                            ? 'Server mencatat indikator mock-location. Petugas akan memeriksa laporan ini secara manual.'
+                            : serverLocationIntegrity.status === 'SUSPICIOUS'
+                              ? 'Kualitas atau waktu sinyal lokasi kurang baik. Laporan tetap diterima dan dapat diperiksa petugas.'
+                              : serverLocationIntegrity.status === 'NORMAL_SIGNAL'
+                                ? 'Tidak ada indikator mock-location yang dilaporkan perangkat.'
+                                : 'Sinyal integritas lokasi tidak tersedia. Laporan tetap diterima.'}
+                        </p>
+                        <p className={HINT}>Pemeriksaan mock-location native tidak tersedia melalui browser. Hal ini bukan bukti lokasi fisik, dan tidak menolak laporan secara otomatis.</p>
+                      </div> : !serverP1 && <p className="text-sm text-white">Laporan diterima dan akan diperiksa petugas.</p>}
                     </div>
                   )}
                   <RoadOwnerCard latitude={coordinates[0]} longitude={coordinates[1]} accuracyMeters={gpsAccuracy} />

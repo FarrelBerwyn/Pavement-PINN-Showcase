@@ -39,6 +39,16 @@ import { publicKeyFingerprint } from './chain';
 import { assessCitizenRisk, validateCoordinates } from './riskAssessment';
 import { normalizePwaLocationIntegrity } from './locationIntegrity';
 import { assessLocationRisk, distanceMeters as locationDistanceMeters } from './locationRisk';
+import { ANDROID_LOCATION_INTEGRITY_ENABLED } from './locationIntegrity';
+import { buildP1Assessment, citizenP1View, type P1Assessment, type P1DetectionStatus } from './locationIntegrityP1';
+import { FileLocationPreflightStore, type PreflightBinding, type PreflightInput } from './locationPreflight';
+import { assessNativeLocationClaim, type NativeLocationAssessment } from './nativeIntegrity';
+import { FileTokenReplayGuard, createPlayIntegrityVerifier, gnssPayloadSha256, playIntegrityConfigFromEnv, type PlayIntegrityVerdict, type PlayIntegrityVerifier } from './playIntegrity';
+import { GNSS_CLAIM_TIME_TOLERANCE_MS, analyzeGnss, gnssClaimTimeOffsetMs, parseGnssMeasurementSet, unavailableGnss, type GnssAssessment } from './gnssIntelligence';
+import { crossLayerIndicators, fuseLocationEvidence } from './locationRiskFusion';
+import { assessSubmissionProtocol } from './locationProtocol';
+import { P1_DETECTION_STATUSES, type V5LocationIntegrityP1Record } from '../../src/domain/v5/locationIntegrityP1';
+import { GPS_REQUIREMENT_API_MESSAGE, checkGpsRequirement } from '../../src/domain/v5/gpsRequirement';
 import { createFingerprintVerificationService, fingerprintConfigFromEnv, type FingerprintAssessment, type FingerprintVerificationService } from './fingerprintVerification';
 import { FileFingerprintEventStore } from './fingerprintEventStore';
 import { parseFingerprintHmacKeyring } from './fingerprintReferences';
@@ -51,12 +61,41 @@ import { publicCoordinate } from '../../src/domain/v5/publicCoordinates';
 
 const SESSION_HOURS = 8;
 
+type ParsedSamples = NonNullable<V5Case['locationSamples']>;
+/**
+ * GPS samples are shadow-only data: a sample set the server cannot use (phone clock off, form left
+ * open, malformed) is ignored and noted, never a reason to refuse the report. Shared by the
+ * preflight and the submission so both assess exactly the same evidence.
+ */
+function parseGpsSampleBody(body: Record<string, unknown>): { locationSamples: ParsedSamples | null; gpsSamplesStatus: 'NONE' | 'PROVIDED' | 'IGNORED_INVALID' } {
+  // A capture session without samples (browser watch delivered nothing) is "no samples", not invalid input.
+  if (body.gpsSamples === undefined) return { locationSamples: null, gpsSamplesStatus: 'NONE' };
+  if (typeof body.captureSessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.captureSessionId) || !Array.isArray(body.gpsSamples) || body.gpsSamples.length < 1 || body.gpsSamples.length > 12) return { locationSamples: null, gpsSamplesStatus: 'IGNORED_INVALID' };
+  const samples: ParsedSamples['samples'] = [];
+  let previousSequence = 0;
+  let previousSampleTime = -Infinity;
+  for (const item of body.gpsSamples as Record<string, unknown>[]) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || !validateCoordinates(item.lat as number, item.lon as number) || typeof item.accuracyM !== 'number' || !Number.isFinite(item.accuracyM) || item.accuracyM < 0 || typeof item.t !== 'number' || !Number.isFinite(item.t) || item.t > Date.now() + 60_000 || item.t < Date.now() - 30 * 60_000 || item.t < previousSampleTime || !Number.isInteger(item.sequence) || Number(item.sequence) <= previousSequence) return { locationSamples: null, gpsSamplesStatus: 'IGNORED_INVALID' };
+    const optional = (value: unknown) => value === null ? null : typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+    const speed = optional(item.speedMps), altitude = optional(item.altitudeM), heading = optional(item.headingDeg);
+    if (speed === undefined || altitude === undefined || heading === undefined || (speed !== null && speed < 0) || (heading !== null && (heading < 0 || heading >= 360))) return { locationSamples: null, gpsSamplesStatus: 'IGNORED_INVALID' };
+    previousSequence = Number(item.sequence);
+    previousSampleTime = item.t;
+    samples.push({ lat: item.lat as number, lon: item.lon as number, accuracyM: item.accuracyM, capturedAt: new Date(item.t).toISOString(), speedMps: speed, altitudeM: altitude, headingDeg: heading, sequence: previousSequence });
+  }
+  return { locationSamples: { captureSessionId: body.captureSessionId, samples }, gpsSamplesStatus: 'PROVIDED' };
+}
+
 export interface V5Options {
   dataDir: string;
   /** Tests only, when the AI service is not running: a failed capture check is noted, not refused. */
   lenientCapture?: boolean;
   /** Optional server-side provider verifier; tests may inject a deterministic implementation. */
   fingerprintVerification?: FingerprintVerificationService;
+  /** Tests only: an injected server-side Play Integrity verifier (the real one needs Google credentials). */
+  playIntegrityVerifier?: PlayIntegrityVerifier | null;
+  /** Tests only: opens native intake without ANDROID_NATIVE_INTAKE_ENABLED. */
+  nativeIntakeEnabled?: boolean;
   /** Deterministic fault seam for disk-backed case-deletion integration tests only. */
   caseDeletionFault?: CaseDeletionHook;
 }
@@ -250,6 +289,13 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     void fingerprintEvents.prune().catch(() => undefined);
     setInterval(() => { void fingerprintEvents.prune().catch(() => undefined); }, 24 * 60 * 60_000).unref();
   }
+  const locationPreflights = new FileLocationPreflightStore(path.join(dir, 'location-preflight.json'));
+  // P3: native intake opens only with an explicit flag AND a configured server-side token verifier.
+  const playIntegrityEnv = playIntegrityConfigFromEnv(process.env);
+  const playIntegrity: PlayIntegrityVerifier | null = options.playIntegrityVerifier !== undefined
+    ? options.playIntegrityVerifier
+    : createPlayIntegrityVerifier(playIntegrityEnv.config, new FileTokenReplayGuard(path.join(dir, 'play-integrity-tokens.json')));
+  const nativeIntakeEnabled = ANDROID_LOCATION_INTEGRITY_ENABLED || ((options.nativeIntakeEnabled ?? process.env.ANDROID_NATIVE_INTAKE_ENABLED === 'true') && playIntegrity !== null);
   const recoverDeletions = () => { void recoverPendingCaseDeletions(store, capture, fingerprintEvents); };
   recoverDeletions();
   setInterval(recoverDeletions, 60_000).unref();
@@ -264,6 +310,10 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   // than the light public pages (a map view loads many thumbnails).
   const publicHeavyLimit = rateLimit('v5-public-heavy', envLimit('V5_PUBLIC_HEAVY_LIMIT', 60), 60_000);
   const publicReadLimit = rateLimit('v5-public-read', 600, 60_000);
+  // Pre-submit location checks per IP on top of the per-session/per-actor caps in the preflight store:
+  // new device sessions are cheap, so this bounds the store writes one address can cause. Generous
+  // because many phones share one address on Indonesian mobile networks (CGNAT).
+  const preflightIpLimit = rateLimit('v5-preflight-ip', envLimit('V5_PREFLIGHT_IP_LIMIT', 120), 60_000);
   // Buckets follow the VERIFIED session (anonymous callers: their IP). The raw header used to be the
   // key, so any made-up or re-spelled token opened a fresh bucket. Issuing device sessions is always
   // per IP, or each new token would buy the next one a new bucket.
@@ -286,6 +336,8 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const reasons = integrity?.reasonCodes ?? integrity?.signals ?? [];
     return {
       assessmentId: assessment?.assessmentId ?? null,
+      // Server clock: the warning shows when the server assessed the report, never a device time.
+      assessedAt: assessment?.at ?? null,
       assessmentVersion: assessment?.version ?? null,
       status: integrity?.status ?? 'SIGNAL_UNAVAILABLE',
       quality: reasons.includes('GPS_ACCURACY_LOW') ? 'LOW_ACCURACY' : 'NOT_ASSESSED',
@@ -300,7 +352,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const events = store.eventsFor(existing.id, existing.chainId);
     const duplicates = store.list().filter((other) => other.id !== existing.id && other.state && V5_STATE_LABELS[other.state].open && distanceM(other, existing) <= 25).map((other) => other.publicCode);
     const assessment = existing.riskAssessments?.at(-1);
-    return { status: 200, body: { success: true, data: { handledBy: existing.handledBy, caseId: existing.id, publicCode: existing.publicCode, state: existing.state, routing: existing.routing ?? null, screening: existing.screening ?? { status: 'MODEL_UNAVAILABLE', modelId: null, label: null, score: null }, duplicates, reviewStatus: existing.fraudReview?.status === 'AWAITING_EVIDENCE' ? 'AWAITING_EVIDENCE' : existing.fraudReview?.status === 'NORMAL' ? null : 'UNDER_REVIEW', locationWarningLevel: existing.locationIntegrity?.warningLevel ?? 'UNKNOWN', locationIntegrity: citizenLocationIntegrity(existing.locationIntegrity, assessment), eventHash: events.at(-1)?.event_hash } } };
+    return { status: 200, body: { success: true, data: { handledBy: existing.handledBy, caseId: existing.id, publicCode: existing.publicCode, state: existing.state, routing: existing.routing ?? null, screening: existing.screening ?? { status: 'MODEL_UNAVAILABLE', modelId: null, label: null, score: null }, duplicates, reviewStatus: existing.fraudReview?.status === 'AWAITING_EVIDENCE' ? 'AWAITING_EVIDENCE' : existing.fraudReview?.status === 'NORMAL' ? null : 'UNDER_REVIEW', locationWarningLevel: existing.locationIntegrity?.warningLevel ?? 'UNKNOWN', locationIntegrity: citizenLocationIntegrity(existing.locationIntegrity, assessment), locationIntegrityP1: existing.locationIntegrityP1 ? { ...citizenP1View(existing.locationIntegrityP1.current), confirmedAssessmentId: existing.locationIntegrityP1.binding.preflightAssessmentId } : null, eventHash: events.at(-1)?.event_hash } } };
   });
   const locationIntegrityIdempotency = idempotency(path.join(dir, 'location-integrity-idempotency.json'));
 
@@ -366,6 +418,26 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if ('ok' in outcome) return sendFail(res, httpStatus(outcome.code), outcome.code, outcome.message, outcome.rule);
     return res.json({ success: true, data: { case: outcome.case, event: { seq: outcome.event.seq, event_hash: outcome.event.event_hash, type: outcome.event.type } } });
   };
+
+  // Which location-integrity layers this server can actually use. Booleans and codes only: no key,
+  // key prefix, service account or endpoint credential is ever returned.
+  router.get('/api/v5/location-integrity/providers', (req, res) => {
+    const actor = actorOf(req);
+    if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Choose a role first.');
+    if (!can(actor, ['COORDINATOR', 'AGENCY_HEAD', 'SUPERVISOR', 'ADMIN', 'AUDITOR'])) return sendFail(res, 403, 'FORBIDDEN', 'Staff only.');
+    res.json({ success: true, data: {
+      p1LocationEngine: { status: 'ACTIVE', mode: 'SHADOW' },
+      fingerprint: {
+        status: !fingerprintConfig.enabled ? 'DISABLED' : !fingerprintConfig.secretKey ? 'MISSING_SECRET' : fingerprintConfig.configurationError ? 'MISCONFIGURED' : !fingerprintKeyring ? 'MISSING_PSEUDONYM_KEYRING' : 'CONFIGURED_NOT_LIVE_VALIDATED',
+        region: fingerprintConfig.region,
+        browserAgent: 'BUILD_TIME_VITE_ENV'
+      },
+      playIntegrity: { status: playIntegrity ? 'CONFIGURED_NOT_LIVE_VALIDATED' : 'NOT_CONFIGURED', problem: playIntegrity ? null : playIntegrityEnv.problem },
+      androidNativeIntake: { status: nativeIntakeEnabled ? 'ENABLED' : 'DISABLED', compiledDefault: ANDROID_LOCATION_INTEGRITY_ENABLED },
+      gnss: { status: nativeIntakeEnabled ? 'NATIVE_ONLY' : 'UNSUPPORTED_WITHOUT_NATIVE', analyzer: 'gnss-heuristics/1-provisional' },
+      fusion: { model: 'location-fusion/1-provisional', status: 'PROVISIONAL_UNCALIBRATED' }
+    } });
+  });
 
   router.get('/api/v5/config', (_req, res) => {
     res.json({ success: true, data: { actions: V5_ACTIONS, ladder: LADDER } });
@@ -498,6 +570,54 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   });
 
   // ---- Report (citizen and staff) -----------------------------------------------------------
+  // Prior positions of the same pseudonymous reporter. Only earlier device-GPS reports are positions;
+  // a map pin elsewhere is not travel.
+  const locationHistoryFor = (actorRef: string, excludeCaseId: string | null) => store.list()
+    .filter((old) => old.id !== excludeCaseId && old.createdBy.ref === actorRef && (old.locationIntegrity?.source ?? 'device_gps') === 'device_gps')
+    .map((old) => ({ lat: old.location.latE6 / 1e6, lon: old.location.lonE6 / 1e6, accuracyM: old.location.accuracyM, receivedAt: old.createdAt }))
+    .sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt)).slice(-5);
+  const captureSessionOf = (body: Record<string, unknown>) => typeof body.captureSessionId === 'string' && /^[0-9a-f-]{36}$/i.test(body.captureSessionId) ? body.captureSessionId : null;
+  const p1SampleStatus = (status: 'NONE' | 'PROVIDED' | 'IGNORED_INVALID') => status === 'PROVIDED' ? 'AVAILABLE' as const : status === 'NONE' ? 'UNAVAILABLE' as const : 'IGNORED_INVALID' as const;
+
+  /**
+   * Pre-submit P1 check. Runs the same engine on the same capture session as the submission, so the
+   * citizen's warning comes from the backend, not from the browser. The full assessment is kept
+   * server-side and bound to the report when the citizen confirms; the citizen gets status + topics.
+   * Shadow-only: the result never blocks a report.
+   */
+  router.post('/api/v5/location-integrity/preflight', preflightIpLimit, writeLimit, asyncRoute(async (req, res) => {
+    const actor = actorOf(req);
+    if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Start a session first.');
+    if (!['CITIZEN', 'FIELD_INSPECTOR', 'COORDINATOR'].includes(actor.role)) return sendFail(res, 403, 'FORBIDDEN', 'Your role cannot send a report.');
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const lat = body.lat as number, lon = body.lon as number, accuracyM = body.accuracyM as number;
+    if (!validateCoordinates(lat, lon)) return sendFail(res, 400, 'VALIDATION', 'Coordinates are invalid. Refresh your location and try again.');
+    if (typeof accuracyM !== 'number' || !Number.isFinite(accuracyM) || accuracyM < 0) return sendFail(res, 400, 'VALIDATION', 'Location accuracy is invalid.');
+    const locationSource = ['device_gps', 'map_pin', 'manual'].includes(body.locationSource as string) ? body.locationSource as 'device_gps' | 'map_pin' | 'manual' : null;
+    if (!locationSource) return sendFail(res, 400, 'VALIDATION', 'Location source is missing.');
+    const locationCapturedAt = typeof body.locationCapturedAt === 'string' && Number.isFinite(Date.parse(body.locationCapturedAt)) ? body.locationCapturedAt : null;
+    const { locationSamples, gpsSamplesStatus } = parseGpsSampleBody(body);
+    const actorRef = store.chain.actorRef(actor.kind, actor.personId ?? actor.accountId);
+    const input: PreflightInput = { captureSessionId: captureSessionOf(body), lat, lon, accuracyM, locationSource, locationCapturedAt, samples: locationSamples?.samples ?? [] };
+    // Counted before it runs: over the limit the check is refused without a result, so it cannot be
+    // used to tune a crafted location feed. The report itself can still be sent and is assessed.
+    const admission = await locationPreflights.admit(actorRef, input);
+    if (!admission.allowed) return sendFail(res, 429, 'PREFLIGHT_LIMIT', 'Too many location checks for this report. You can still send it; the server checks the location when it arrives.');
+    const now = new Date().toISOString();
+    const history = locationHistoryFor(actorRef, null);
+    const roadDistanceM = registry.nearestRoadDistanceM(lat, lon);
+    const risk = assessLocationRisk({ samples: input.samples, receivedAt: now, reportedPoint: [lat, lon], history, roadDistanceM, exifDistanceM: null });
+    const previous = await locationPreflights.latestFor(actorRef, input.captureSessionId);
+    const assessment = buildP1Assessment({
+      stage: 'PREFLIGHT', assessmentId: `LIP1-${randomUUID()}`, assessmentVersion: (previous?.assessmentVersion ?? 0) + 1, previousAssessmentId: previous?.assessmentId ?? null,
+      assessedAt: now, captureSessionId: input.captureSessionId, locationSource, accuracyM, capturedAt: locationCapturedAt,
+      gpsSamplesStatus: p1SampleStatus(gpsSamplesStatus), sampleCount: input.samples.length, historyCount: history.length, roadDistanceM,
+      exif: 'NOT_CHECKED_BEFORE_UPLOAD', risk, fingerprintStatus: 'NOT_CHECKED_AT_PREFLIGHT', nativeStatus: null, nativeEnabled: ANDROID_LOCATION_INTEGRITY_ENABLED
+    });
+    await locationPreflights.save(actorRef, input, assessment);
+    res.json({ success: true, data: { assessment: citizenP1View(assessment) } });
+  }));
+
   router.post('/api/v5/cases', caseSubmissionLimit, caseIdempotency, asyncRoute(async (req, res) => {
     const actor = actorOf(req);
     if (!actor) return sendFail(res, 401, 'UNAUTHENTICATED', 'Start a session first.');
@@ -514,32 +634,15 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     if (confirmation?.confirmed !== true || !Number.isFinite(confirmedAt) || confirmedAt > Date.now() + 60_000 || Date.now() - confirmedAt > 10 * 60_000) return sendFail(res, 400, 'LOCATION_CONFIRMATION_REQUIRED', 'Confirm that the submitted location is your actual location before sending.');
     const locationSource = ['device_gps', 'map_pin', 'manual'].includes(body.locationSource) ? body.locationSource as 'device_gps' | 'map_pin' | 'manual' : null;
     if (!locationSource) return sendFail(res, 400, 'VALIDATION', 'Location source is missing.');
-    const locationCapturedAt = typeof body.locationCapturedAt === 'string' && Number.isFinite(Date.parse(body.locationCapturedAt)) ? body.locationCapturedAt : null;
-    // GPS samples are shadow-only data: a sample set the server cannot use (phone clock off, form left
-    // open, malformed) is ignored and noted in the log, never a reason to refuse the report.
-    let locationSamples: V5Case['locationSamples'] = null;
-    let gpsSamplesStatus: 'NONE' | 'PROVIDED' | 'IGNORED_INVALID' = 'NONE';
-    const parseSamples = (): V5Case['locationSamples'] | 'INVALID' => {
-      if (typeof body.captureSessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.captureSessionId) || !Array.isArray(body.gpsSamples) || body.gpsSamples.length < 1 || body.gpsSamples.length > 12) return 'INVALID';
-      const samples: NonNullable<V5Case['locationSamples']>['samples'] = [];
-      let previousSequence = 0;
-      let previousSampleTime = -Infinity;
-      for (const item of body.gpsSamples as Record<string, unknown>[]) {
-        if (!item || typeof item !== 'object' || Array.isArray(item) || !validateCoordinates(item.lat as number, item.lon as number) || typeof item.accuracyM !== 'number' || !Number.isFinite(item.accuracyM) || item.accuracyM < 0 || typeof item.t !== 'number' || !Number.isFinite(item.t) || item.t > Date.now() + 60_000 || item.t < Date.now() - 30 * 60_000 || item.t < previousSampleTime || !Number.isInteger(item.sequence) || Number(item.sequence) <= previousSequence) return 'INVALID';
-        const optional = (value: unknown) => value === null ? null : typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-        const speed = optional(item.speedMps), altitude = optional(item.altitudeM), heading = optional(item.headingDeg);
-        if (speed === undefined || altitude === undefined || heading === undefined || (speed !== null && speed < 0) || (heading !== null && (heading < 0 || heading >= 360))) return 'INVALID';
-        previousSequence = Number(item.sequence);
-        previousSampleTime = item.t;
-        samples.push({ lat: item.lat as number, lon: item.lon as number, accuracyM: item.accuracyM, capturedAt: new Date(item.t).toISOString(), speedMps: speed, altitudeM: altitude, headingDeg: heading, sequence: previousSequence });
-      }
-      return { captureSessionId: body.captureSessionId, samples };
-    };
-    if (body.gpsSamples !== undefined || body.captureSessionId !== undefined) {
-      const parsed = parseSamples();
-      if (parsed === 'INVALID') gpsSamplesStatus = 'IGNORED_INVALID';
-      else { locationSamples = parsed; gpsSamplesStatus = 'PROVIDED'; }
+    // Policy A: a citizen report needs a valid, fresh device GPS fix. Enforced here, before any
+    // evidence is claimed or any assessment is stored, independently of the form. Staff roles keep
+    // their existing paths. A refusal is an eligibility rule, never a risk point or a mock signal.
+    if (actor.role === 'CITIZEN') {
+      const gps = checkGpsRequirement({ locationSource: body.locationSource, lat, lon, accuracyM, capturedAt: body.locationCapturedAt }, Date.now());
+      if (!gps.ok && gps.rule) return sendFail(res, 400, 'LOCATION_GPS_REQUIRED', GPS_REQUIREMENT_API_MESSAGE[gps.rule], gps.rule);
     }
+    const locationCapturedAt = typeof body.locationCapturedAt === 'string' && Number.isFinite(Date.parse(body.locationCapturedAt)) ? body.locationCapturedAt : null;
+    const { locationSamples, gpsSamplesStatus } = parseGpsSampleBody(body);
 
     // Fingerprint links bind the client event to both this idempotency key and capture session.
     const fingerprintIdempotencyKey = req.get('Idempotency-Key') ?? null;
@@ -616,14 +719,14 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     // P1 location checks are kept separate from hazard severity and the existing review action.
     // Prior reports are grouped only by the server's pseudonymous actor reference.
     // Only earlier device-GPS reports are positions; a map pin elsewhere is not travel.
-    const locationHistory = store.list().filter((old) => old.id !== withIntegrity.id && old.createdBy.ref === withIntegrity.createdBy.ref && (old.locationIntegrity?.source ?? 'device_gps') === 'device_gps')
-      .map((old) => ({ lat: old.location.latE6 / 1e6, lon: old.location.lonE6 / 1e6, accuracyM: old.location.accuracyM, receivedAt: old.createdAt }))
-      .sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt)).slice(-5);
+    const locationHistory = locationHistoryFor(withIntegrity.createdBy.ref, withIntegrity.id);
     let exifDistanceM: number | null = null;
+    let exifOriginalRead = false;
     for (const evidence of claimed.refs) {
       try {
         const original = capture.originalBytes(evidence.id);
         if (!original) continue;
+        exifOriginalRead = true;
         const exif = photoGpsPosition(`data:image/jpeg;base64,${original.toString('base64')}`);
         if (exif && validateCoordinates(exif[0], exif[1])) {
           exifDistanceM = locationDistanceMeters([lat, lon], exif);
@@ -631,9 +734,10 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
         }
       } catch { /* unavailable/decryption or malformed metadata is neutral in shadow mode */ }
     }
+    const roadDistanceM = registry.nearestRoadDistanceM(lat, lon);
     const locationRiskAssessment = assessLocationRisk({
       samples: locationSamples?.samples ?? [], receivedAt: now, reportedPoint: [lat, lon], history: locationHistory,
-      roadDistanceM: registry.nearestRoadDistanceM(lat, lon), exifDistanceM
+      roadDistanceM, exifDistanceM
     });
     const browserDeviceSignalsAudit = Object.fromEntries(Object.entries(externalIntelligence.signals).map(([name, item]) => [name, {
       observed_value: item.observedValue,
@@ -654,9 +758,98 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
       browser_device_signals: browserDeviceSignalsAudit
     }, SYSTEM_ACTOR, now);
     if (externalIntelligence.verified && fingerprintLinkedId) await fingerprint.commit(body.fingerprintEventId, fingerprintLinkedId, shadowed.id);
+
+    // Normalized P1 assessment for this submission, bound to the preflight the citizen confirmed.
+    // Binding happens only now, after every refusal path, so a failed attempt never consumes it.
+    // A missing or mismatched binding is recorded for reviewers; it never refuses the report.
+    const p1Input: PreflightInput = { captureSessionId: captureSessionOf(body), lat, lon, accuracyM, locationSource, locationCapturedAt, samples: locationSamples?.samples ?? [] };
+    let binding: PreflightBinding;
+    try {
+      binding = await locationPreflights.bind(shadowed.createdBy.ref, { assessmentId: confirmation?.assessmentId, assessmentVersion: confirmation?.assessmentVersion }, p1Input);
+    } catch {
+      binding = { outcome: 'BINDING_STORE_UNAVAILABLE', preflight: null, locationChangedM: null };
+    }
+    // P3 + P4: a native Android claim is assessed only through the server-side token verifier. A PWA
+    // never has this layer (UNSUPPORTED); a client-sent verdict or provenance field is ignored.
+    const platform: 'PWA' | 'ANDROID_NATIVE' = body.nativeLocationClaim !== undefined ? 'ANDROID_NATIVE' : 'PWA';
+    let native: NativeLocationAssessment | null = null;
+    let playIntegrityVerdict: PlayIntegrityVerdict | null = null;
+    let gnss: GnssAssessment = unavailableGnss('UNSUPPORTED', 'A browser PWA cannot read raw GNSS measurements.');
+    if (platform === 'ANDROID_NATIVE') {
+      const verifier = nativeIntakeEnabled && playIntegrity ? {
+        verify: async (claim: Parameters<PlayIntegrityVerifier['verify']>[0], session: string) => {
+          const result = await playIntegrity.verify(claim, session);
+          playIntegrityVerdict = playIntegrity.lastVerdict(session);
+          return result;
+        }
+      } : null;
+      try {
+        native = await assessNativeLocationClaim(body.nativeLocationClaim, p1Input.captureSessionId ?? '', verifier);
+      } catch {
+        native = null;
+      }
+      const claimVerified = native?.status === 'VERIFIED_NATIVE_SIGNAL' || native?.status === 'MOCK_INDICATED';
+      if (body.gnssMeasurements === undefined) gnss = analyzeGnss(null);
+      else {
+        // GNSS counts as verified only when its digest is inside the token-bound claim AND its epochs
+        // belong to the claimed fix in time: recorded measurements from another moment are not evidence.
+        const claim = body.nativeLocationClaim as { gnssSha256?: unknown; capturedAt?: unknown } | null;
+        const bound = claimVerified && claim?.gnssSha256 === gnssPayloadSha256(body.gnssMeasurements);
+        const parsed = parseGnssMeasurementSet(body.gnssMeasurements, 'ANDROID_NATIVE_UNVERIFIED');
+        const offsetMs = parsed ? gnssClaimTimeOffsetMs(parsed, claim?.capturedAt) : null;
+        const timely = offsetMs !== null && Math.abs(offsetMs) <= GNSS_CLAIM_TIME_TOLERANCE_MS;
+        if (!parsed) gnss = unavailableGnss('UNAVAILABLE', 'The GNSS measurement set did not match the schema and was ignored.');
+        else {
+          gnss = analyzeGnss({ ...parsed, provenance: bound && timely ? 'ANDROID_NATIVE_VERIFIED' : 'ANDROID_NATIVE_UNVERIFIED' });
+          if (bound && !timely) gnss = { ...gnss, limitations: [`GNSS epochs are ${offsetMs === null ? 'without a usable time' : `${Math.round(offsetMs / 1000)} s away from the claimed fix`}; treated as unverified.`, ...gnss.limitations] };
+        }
+      }
+    }
+    const p1Current: P1Assessment = buildP1Assessment({
+      stage: 'SUBMISSION', assessmentId: `LIP1-${randomUUID()}`, assessmentVersion: binding.preflight ? binding.preflight.assessmentVersion + 1 : 1,
+      previousAssessmentId: binding.preflight?.assessmentId ?? null, assessedAt: now, captureSessionId: p1Input.captureSessionId, locationSource, accuracyM,
+      capturedAt: integrityCapturedAt, gpsSamplesStatus: p1SampleStatus(gpsSamplesStatus), sampleCount: p1Input.samples.length, historyCount: locationHistory.length,
+      roadDistanceM, exif: exifDistanceM !== null ? 'COMPARED' : exifOriginalRead ? 'NOT_PRESENT' : 'UNAVAILABLE', risk: locationRiskAssessment,
+      fingerprintStatus: externalIntelligence.status, nativeStatus: native?.status ?? null, nativeEnabled: nativeIntakeEnabled,
+      crossLayer: crossLayerIndicators({ fingerprint: externalIntelligence, playIntegrity: playIntegrityVerdict, gnss })
+    });
+    // Submission-path deviations (pre-submit checks skipped or repeated, confirmation reuse, missing
+    // trail): reviewer-only, never the citizen status. A store failure leaves the ledger unknown.
+    const preflightLedger = await locationPreflights.ledgerFor(shadowed.createdBy.ref, p1Input.captureSessionId).catch(() => null);
+    const protocol = assessSubmissionProtocol({ platform, locationSource, gpsSamplesStatus, bindingOutcome: binding.outcome, locationChangedM: binding.locationChangedM, ledger: binding.outcome === 'BINDING_STORE_UNAVAILABLE' ? null : preflightLedger });
+    const fusion = fuseLocationEvidence({ platform, p1: p1Current, fingerprint: externalIntelligence, native, playIntegrity: playIntegrityVerdict, gnss, protocol, assessedAt: now });
+    const acknowledgedStatus = P1_DETECTION_STATUSES.includes(confirmation?.acknowledgedStatus) ? confirmation.acknowledgedStatus as P1DetectionStatus : null;
+    const p1Record: V5LocationIntegrityP1Record = {
+      platform,
+      fusion,
+      protocol,
+      native: native ? { status: native.status, confidenceBps: native.confidence === null ? null : Math.round(native.confidence * 10_000), reason: native.reason, limitation: native.limitation, assessedAt: native.assessedAt, intakeEnabled: nativeIntakeEnabled } : null,
+      playIntegrity: playIntegrityVerdict,
+      gnss,
+      current: p1Current,
+      preflight: binding.preflight,
+      binding: {
+        outcome: binding.outcome,
+        preflightAssessmentId: binding.preflight?.assessmentId ?? null,
+        preflightStatus: binding.preflight?.detectionStatus ?? null,
+        locationChangedM: binding.locationChangedM,
+        statusChangedAtSubmission: binding.preflight ? binding.preflight.detectionStatus !== p1Current.detectionStatus : null
+      },
+      confirmation: {
+        confirmed: true,
+        at: new Date(confirmedAt).toISOString(),
+        acknowledgedAssessmentId: typeof confirmation?.assessmentId === 'string' && /^LIP1-[0-9a-f-]{36}$/.test(confirmation.assessmentId) ? confirmation.assessmentId : null,
+        acknowledgedAssessmentVersion: Number.isInteger(confirmation?.assessmentVersion) && confirmation.assessmentVersion > 0 && confirmation.assessmentVersion < 1_000 ? confirmation.assessmentVersion : null,
+        acknowledgedStatus
+      }
+    };
+    const p1Recorded = store.record(shadowed, { locationIntegrityP1: p1Record }, 'location.integrity_p1_assessed', {
+      assessment: p1Current, preflight_assessment: binding.preflight, binding: p1Record.binding, confirmation: p1Record.confirmation,
+      platform, fusion, protocol, native: p1Record.native, play_integrity: playIntegrityVerdict, gnss
+    }, SYSTEM_ACTOR, now);
     // The submission response is citizen-facing: expose only the warning category, not internal risk score/signals.
-    const responseBody = { success: true, data: { handledBy: card, caseId: shadowed.id, publicCode: shadowed.publicCode, state: shadowed.state, routing: decision, screening, duplicates, reviewStatus: initialStatus === 'AWAITING_EVIDENCE' ? 'AWAITING_EVIDENCE' : initialStatus === 'NORMAL' ? null : 'UNDER_REVIEW', locationWarningLevel: locationIntegrity.warningLevel, locationIntegrity: citizenLocationIntegrity(locationIntegrity, initialAssessment), eventHash: done.event.event_hash } };
-    store.record(shadowed, { idempotencyResponse: responseBody }, 'case.idempotency_response_saved', { correlation_id: shadowed.submissionCorrelationId }, SYSTEM_ACTOR, now);
+    const responseBody = { success: true, data: { handledBy: card, caseId: p1Recorded.id, publicCode: p1Recorded.publicCode, state: p1Recorded.state, routing: decision, screening, duplicates, reviewStatus: initialStatus === 'AWAITING_EVIDENCE' ? 'AWAITING_EVIDENCE' : initialStatus === 'NORMAL' ? null : 'UNDER_REVIEW', locationWarningLevel: locationIntegrity.warningLevel, locationIntegrity: citizenLocationIntegrity(locationIntegrity, initialAssessment), locationIntegrityP1: { ...citizenP1View(p1Current), confirmedAssessmentId: p1Record.binding.preflightAssessmentId }, eventHash: done.event.event_hash } };
+    store.record(p1Recorded, { idempotencyResponse: responseBody }, 'case.idempotency_response_saved', { correlation_id: p1Recorded.submissionCorrelationId }, SYSTEM_ACTOR, now);
     res.json(responseBody);
   }));
 
@@ -665,7 +858,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
   // agency staff, and so do the matching events.
   const caseForActor = (actor: V5Actor, c: V5Case) => {
     if (!actor.onlyCaseId) return c;
-    const { fraudReview: _review, riskAssessments: _assessments, locationRiskAssessment: _shadow, browserDeviceIntelligence: _device, locationSamples: _samples, locationIntegrity: _integrity, idempotencyResponse: _response, ...work } = c;
+    const { fraudReview: _review, riskAssessments: _assessments, locationRiskAssessment: _shadow, browserDeviceIntelligence: _device, locationSamples: _samples, locationIntegrity: _integrity, locationIntegrityP1: _p1, idempotencyResponse: _response, ...work } = c;
     return { ...work, internalNotes: [], citizenConfirmations: c.citizenConfirmations.map(({ deviceRef: _deviceRef, ...confirmation }) => confirmation) };
   };
   const REVIEW_ONLY_EVENT = /^(location|location_integrity)\.|^case\.(risk_assessed|risk_reassessed|fraud_review|idempotency_response_saved)$|^evidence\.original_accessed$/;
@@ -717,7 +910,7 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
       const derived = integrityAssessmentFor(c);
       integrityWorkflow.unshift({ kind: 'ASSESSMENT', at: String(derived.assessedAt ?? c.createdAt), ...derived, derived: true });
     }
-    res.json({ success: true, data: { caseId: c.id, publicCode: c.publicCode, createdAt: c.createdAt, state: c.state, hazard: c.hazard, location: c.location, locationIntegrity: c.locationIntegrity ?? null, locationSamples: c.locationSamples ?? null, locationRiskAssessment: c.locationRiskAssessment ?? null, browserDeviceIntelligence: c.browserDeviceIntelligence ?? null, evidence, screening: c.screening, duplicates, risk: c.fraudReview ?? null, assessments: c.riskAssessments ?? [], reviewHistory: c.fraudReview?.history ?? [], integrityWorkflow } });
+    res.json({ success: true, data: { caseId: c.id, publicCode: c.publicCode, createdAt: c.createdAt, state: c.state, hazard: c.hazard, location: c.location, locationIntegrity: c.locationIntegrity ?? null, locationSamples: c.locationSamples ?? null, locationRiskAssessment: c.locationRiskAssessment ?? null, locationIntegrityP1: c.locationIntegrityP1 ?? null, browserDeviceIntelligence: c.browserDeviceIntelligence ?? null, evidence, screening: c.screening, duplicates, risk: c.fraudReview ?? null, assessments: c.riskAssessments ?? [], reviewHistory: c.fraudReview?.history ?? [], integrityWorkflow } });
   });
 
   const integrityAssessmentFor = (c: V5Case) => {
@@ -837,13 +1030,20 @@ export function registerV5Routes(router: Router, options: V5Options): V5Runtime 
     const c = store.get(req.params.id);
     if (!c || !caseVisibleTo(c, actor)) return sendFail(res, 404, 'NOT_FOUND', 'Case not found.');
     const { assessmentId, assessmentVersion, action, note } = req.body ?? {};
-    const allowed = ['REQUEST_MORE_EVIDENCE', 'ACCEPT_WITH_REVIEW', 'REQUIRE_ALTERNATIVE_VERIFICATION', 'ESCALATE', 'CLOSE'];
+    const allowed = ['REQUEST_MORE_EVIDENCE', 'ACCEPT_WITH_REVIEW', 'REQUIRE_ALTERNATIVE_VERIFICATION', 'ESCALATE', 'CLOSE', 'MARK_REVIEWED', 'REQUEST_CLARIFICATION', 'FLAG_POSSIBLE_FALSE_POSITIVE', 'ADD_NOTE'];
     if (!allowed.includes(action) || typeof assessmentId !== 'string' || !Number.isInteger(assessmentVersion) || (note !== undefined && (typeof note !== 'string' || note.length > 500))) return sendFail(res, 400, 'VALIDATION', 'Reviewer action is invalid.');
+    // A clarification request or a possible false positive must say why; the reason is the record.
+    if ((action === 'REQUEST_CLARIFICATION' || action === 'FLAG_POSSIBLE_FALSE_POSITIVE' || action === 'ADD_NOTE') && (typeof note !== 'string' || note.trim().length < 10)) return sendFail(res, 400, 'VALIDATION', 'This action needs a reason of at least 10 characters.');
     if (typeof note === 'string' && bannedWordsIn(note).length > 0) return sendFail(res, 400, 'VALIDATION', 'Please use neutral words: describe what you see, without judging anyone.');
+    // The action binds to either the normalized P1 assessment of the submission or the citizen
+    // check-workflow assessment. Neither assessment is modified: the action is a separate event.
+    const p1 = c.locationIntegrityP1?.current;
+    const targetsP1 = !!p1 && p1.assessmentId === assessmentId;
     const latest = integrityAssessmentFor(c);
-    if (latest.assessmentId !== assessmentId || latest.assessmentVersion !== assessmentVersion) return sendFail(res, 409, 'VERSION_CONFLICT', 'The location assessment changed. Refresh this case before acting.');
+    const stale = targetsP1 ? p1!.assessmentVersion !== assessmentVersion : latest.assessmentId !== assessmentId || latest.assessmentVersion !== assessmentVersion;
+    if (stale) return sendFail(res, 409, 'VERSION_CONFLICT', 'The location assessment changed. Refresh this case before acting.');
     const now = new Date().toISOString();
-    store.record(c, {}, 'location_integrity.reviewer_action', { assessmentId, assessmentVersion, action, note: typeof note === 'string' ? note.trim() : '', technicalEvidenceChanged: false, riskChanged: false }, actor, now);
+    store.record(c, {}, 'location_integrity.reviewer_action', { assessmentId, assessmentVersion, assessmentKind: targetsP1 ? 'P1_SUBMISSION' : 'CHECK_WORKFLOW', action, note: typeof note === 'string' ? note.trim() : '', technicalEvidenceChanged: false, riskChanged: false, originalAssessmentPreserved: true }, actor, now);
     res.json({ success: true, data: { recorded: true, assessmentId, assessmentVersion, action, at: now, message: 'Tindakan dicatat pada riwayat pemeriksaan lokasi; keputusan risiko kasus tidak diubah.' } });
   });
 

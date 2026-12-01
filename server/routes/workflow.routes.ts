@@ -9,7 +9,7 @@ import { toPublicView } from "../../src/domain/workflow/projections";
 import type { ServiceResult } from "../../src/domain/workflow/service";
 import type { ReportDraft } from "../../src/domain/reports/reportFactory";
 import { hashClaimToken, newClaimToken } from "../auth/sessionTokens";
-import { rateLimit } from "../middleware/rateLimit";
+import { envLimit, rateLimit } from "../middleware/rateLimit";
 import { checkPhotoReference, photoGpsPosition, stripPhotoMetadata } from "../services/photoValidation";
 import { distanceMeters } from "../../src/domain/workflow/screening";
 import { AGENCIES, agencyById, resolveAuthority } from "../services/authorityResolver";
@@ -177,7 +177,9 @@ export function registerWorkflowRoutes(router: Router, runtime: WorkflowRuntime)
   router.post(WORKFLOW_API_PATHS.demoSession, loginLimit, demoLoginHandler);
 
   // Citizens register themselves; staff accounts come from a Koordinator (below).
-  const registerLimit = rateLimit("register", 10, 60 * 60_000);
+  // Production default stays 10 new accounts per address per hour. Test runs that create many citizen
+  // devices from one loopback address raise it explicitly (playwright.v5.config.ts), as with V6_LOGIN_LIMIT.
+  const registerLimit = rateLimit("register", envLimit("WORKFLOW_REGISTER_LIMIT", 10), 60 * 60_000);
   router.post(WORKFLOW_API_PATHS.register, registerLimit, (req: Request, res: Response) => {
     try {
       const profile = runtime.accounts.create({ email: req.body?.email, name: req.body?.name, password: req.body?.password, role: "PUBLIC_REPORTER" });

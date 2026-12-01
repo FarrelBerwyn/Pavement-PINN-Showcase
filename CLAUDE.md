@@ -25,7 +25,7 @@ Run `npm run lint` and the affected test files after every change; run `npm test
 | Path | What |
 | --- | --- |
 | `src/` | React 19 + Vite SPA. `src/domain/` is pure logic shared with the server (state machine, cost, roles). |
-| `server/v5/` | Case workflow API: `routes.ts` (all v5 endpoints), `store.ts` (case snapshot), `chain.ts` (signed hash-chained log), `merkle.ts` (RFC 6962), `transparency.ts` (public proofs, audit export), `anchoring.ts` (OpenTimestamps), `documents.ts` (PDF report), `locationRisk.ts` / `locationIntegrity.ts` / `riskAssessment.ts` (fake-GPS shadow signals), `routing.ts` (road owner) |
+| `server/v5/` | Case workflow API: `routes.ts` (all v5 endpoints), `store.ts` (case snapshot), `chain.ts` (signed hash-chained log), `merkle.ts` (RFC 6962), `transparency.ts` (public proofs, audit export), `anchoring.ts` (OpenTimestamps), `documents.ts` (PDF report), `locationRisk.ts` / `locationIntegrity.ts` / `riskAssessment.ts` (fake-GPS shadow signals), `locationIntegrityP1.ts` / `locationPreflight.ts` (normalized P1 status, pre-submit check and confirmation binding; see `docs/LOCATION_INTEGRITY_P1.md`), `routing.ts` (road owner) |
 | `server/v6/` | Agency workspaces, price book, insights |
 | `server/runtime/referenceData.ts` | Fail-soft loader for `docs/v5`, `docs/v6` data tables |
 | `inference/` | Python service: MLET + Monte Carlo life (PINN surrogate), CV engine (YOLOv8 on OpenVINO), decision rules |

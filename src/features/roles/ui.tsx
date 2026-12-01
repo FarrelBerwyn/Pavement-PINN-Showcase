@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pavi, type PaviMood } from '../../components/brand/Pavi';
 import type { V5Role } from '../../domain/v5/model';
 import { INPUT_NO_MARKER_LABEL } from '../../domain/v5/measurementLabel';
+import { captureErrorCopy } from './captureErrors';
 
 export type ChipKind = 'MEASURED' | 'OFFICIAL' | 'INPUT' | 'INPUT_NO_MARKER' | 'ASSUMED' | 'AI_ESTIMATE' | 'TODO_VERIFY' | 'COMPUTED' | 'NOT_MEASURED';
 
@@ -143,9 +144,9 @@ const MESSAGE_WORD: Array<[RegExp, string]> = [
   [/Volume must equal/, 'Volume harus sesuai luas dan tebal.']
 ];
 
-export function ErrorNote({ error }: { error: { message: string; rule?: string } | null }) {
+export function ErrorNote({ error }: { error: { message: string; rule?: string; code?: string } | null }) {
   if (!error) return null;
-  const word = (error.rule && SOD_WORD[error.rule]) || MESSAGE_WORD.find(([re]) => re.test(error.message))?.[1] || error.message;
+  const word = (error.rule && SOD_WORD[error.rule]) || captureErrorCopy(error) || MESSAGE_WORD.find(([re]) => re.test(error.message))?.[1] || error.message;
   return <p className="v5-error" role="alert" data-testid="v5-error" data-rule={error.rule}>{word}</p>;
 }
 

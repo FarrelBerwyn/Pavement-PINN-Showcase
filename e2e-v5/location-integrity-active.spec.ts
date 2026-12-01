@@ -10,6 +10,7 @@ test('active PINN citizen report hides routine integrity details while reviewer 
   let caseId = '';
   let publicCode = '';
   let locationIntegrityStatus = '';
+  let p1Status = '';
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
@@ -27,6 +28,7 @@ test('active PINN citizen report hides routine integrity details while reviewer 
       caseId = body.data?.caseId ?? '';
       publicCode = body.data?.publicCode ?? '';
       locationIntegrityStatus = body.data?.locationIntegrity?.status ?? '';
+      p1Status = body.data?.locationIntegrityP1?.status ?? '';
     } catch { /* The final assertions report a missing submission response. */ }
   });
   await context.addInitScript(() => {
@@ -99,12 +101,18 @@ test('active PINN citizen report hides routine integrity details while reviewer 
   await expect(citizenNote).toHaveCount(1);
   await expect(citizenNote).toHaveAttribute('data-status', locationIntegrityStatus);
   const noteText = await citizenNote.innerText();
-  expect(noteText).toContain('Hal ini bukan bukti lokasi fisik');
   expect(noteText).not.toMatch(/skor|score|risk|-?\d+\.\d{3,}|vpn|bot|NATIVE_MOCK|SAMPLE_|ditolak/i);
-  if (locationIntegrityStatus === 'SIGNAL_UNAVAILABLE') {
-    expect(noteText).toContain('tidak tersedia');
-    expect(noteText).not.toContain('Tidak ada indikator mock-location');
+  // Spoofing wording appears only when the server raised a spoofing indication; otherwise the
+  // citizen sees the status notice and no warning.
+  const spoofingRaised = locationIntegrityStatus === 'MOCK_DETECTED' || p1Status === 'SUSPICIOUS' || p1Status === 'MOCK_DETECTED';
+  if (spoofingRaised) {
+    await expect(page.getByTestId('server-location-integrity-spoofing-note')).toHaveCount(1);
+    expect(noteText).toContain('Hal ini bukan bukti lokasi fisik');
+  } else {
+    await expect(page.getByTestId('server-location-integrity-spoofing-note')).toHaveCount(0);
+    expect(noteText).not.toMatch(/mock-location|Fake GPS|manipulasi/i);
   }
+  if (locationIntegrityStatus === 'SIGNAL_UNAVAILABLE') expect(noteText).not.toContain('Tidak ada indikator mock-location');
   await expect(page.getByTestId('active-location-integrity-flow')).toHaveCount(0);
   if (locationIntegrityStatus === 'MOCK_DETECTED') {
     await expect(page.getByTestId('fake-gps-warning-dialog')).toBeVisible();

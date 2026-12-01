@@ -2,6 +2,7 @@
  * PAVEMENT-PINN v5 case model (docs/v5/02_SPEC_v5.md §3, §7). Lives beside the v4 workflow
  * (src/domain/workflow) so the v4 pages and their tests keep working during the migration.
  */
+import type { V5LocationIntegrityP1Record } from './locationIntegrityP1';
 
 export const V5_ROLES = [
   'CITIZEN',
@@ -310,6 +311,8 @@ export interface V5Case {
   locationIntegrity?: V5LocationIntegrity;
   /** Validated citizen geolocation samples from one capture session; client signals remain unverified. */
   locationSamples?: { captureSessionId: string; samples: { lat: number; lon: number; accuracyM: number; capturedAt: string; speedMps: number | null; altitudeM: number | null; headingDeg: number | null; sequence: number }[] } | null;
+  /** Normalized P1 assessment shown to citizen and reviewer, bound to the preflight the citizen confirmed. Shadow-only. */
+  locationIntegrityP1?: V5LocationIntegrityP1Record;
   /** Internal P1 location anomaly assessment; shadow-only and never a case-state decision. */
   locationRiskAssessment?: { mode: 'SHADOW'; score: number; assessedAt: string; reasons: { code: string; signal: number; confidence: number; points: number; basis: string; limitation: string }[]; limitation: string };
   /** Verified external browser intelligence, isolated from fraud decisions and hazard severity. */

@@ -2,11 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { CitizenLocationIntegritySummary } from '../roles/submitReport';
+import { wib } from './LocationIntegrityStatusNotice';
 
 const NOTICE_STORAGE_KEY = 'pavement-pinn:location-integrity-notices:v1';
 const NOTICE_EVENT = 'pavement-pinn:location-integrity-notice';
 
-interface PendingNotice { id: string; kind: 'MOCK_DETECTED' | 'SIGNAL_UNAVAILABLE'; assessmentVersion: number; reasonCodes: string[] }
+/** `assessedAt` is the server's assessment time; absent in notices queued before it existed. */
+interface PendingNotice { id: string; kind: 'MOCK_DETECTED' | 'SIGNAL_UNAVAILABLE'; assessmentVersion: number; reasonCodes: string[]; assessedAt?: string | null }
+
+/** Only a parseable server timestamp is kept; anything else shows as "waktu tidak tersedia". */
+function serverTime(value: unknown): string | null {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+}
 interface NoticeQueueState { pending: PendingNotice[]; dismissedIds: string[] }
 
 const REASON_LABELS: Record<string, string> = {
@@ -37,7 +44,7 @@ function readQueueState(): NoticeQueueState {
       && (item.kind === 'MOCK_DETECTED' || item.kind === 'SIGNAL_UNAVAILABLE')
       && Number.isInteger(item.assessmentVersion)
       && Array.isArray(item.reasonCodes)
-      && item.reasonCodes.every((code) => typeof code === 'string')) : [];
+      && item.reasonCodes.every((code) => typeof code === 'string')).map((item) => ({ ...item, assessedAt: serverTime(item.assessedAt) })) : [];
     const dismissedIds = Array.isArray(state.dismissedIds) ? state.dismissedIds.filter((id): id is string => typeof id === 'string') : [];
     return { pending, dismissedIds };
   } catch { return { pending: [], dismissedIds: [] }; }
@@ -54,7 +61,8 @@ export function enqueueFakeGpsWarning(assessment: CitizenLocationIntegritySummar
     id: assessment.assessmentId!,
     kind: 'MOCK_DETECTED',
     assessmentVersion: assessment.assessmentVersion!,
-    reasonCodes: assessment.reasonCodes.filter((code) => typeof code === 'string')
+    reasonCodes: assessment.reasonCodes.filter((code) => typeof code === 'string'),
+    assessedAt: serverTime(assessment.assessedAt)
   };
   const state = readQueueState();
   if (state.pending.some((item) => item.id === notice.id) || state.dismissedIds.includes(notice.id)) return;
@@ -89,6 +97,7 @@ export function FakeGpsWarningModal({
 
   if (!notice || (notice.kind === 'SIGNAL_UNAVAILABLE' && !allowUnavailableNotice)) return null;
   const isMock = notice.kind === 'MOCK_DETECTED';
+  const detectedAt = serverTime(notice.assessedAt);
   const evidence = isMock ? notice.reasonCodes.map((code) => REASON_LABELS[code] ?? `Kode evidence server: ${code}`) : [];
 
   const modal = <div className="fixed inset-0 z-[5000] flex items-center justify-center overflow-y-auto bg-black/[0.78] p-4 backdrop-blur-sm sm:p-6" data-testid="fake-gps-warning-overlay">
@@ -119,6 +128,9 @@ export function FakeGpsWarningModal({
             : <p className="mt-2 text-sm leading-6 text-slate-100">Sistem mencatat indikator lokasi yang perlu diperiksa lebih lanjut.</p>}
           <p className="mt-3 text-xs leading-5 text-slate-400">Sinyal ini bukan keputusan bahwa laporan tidak valid dan bukan bukti bahwa lokasi fisik telah diverifikasi. Laporan tidak otomatis ditolak dan tingkat bahaya jalan tidak berubah.</p>
         </> : <p className="mt-2 text-sm leading-6 text-slate-100">Anda tetap dapat melanjutkan pelaporan sesuai prosedur. Sinyal yang tidak tersedia bukan bukti manipulasi lokasi.</p>}
+        <p className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-slate-300" data-testid="fake-gps-warning-time">
+          Waktu deteksi: <time {...(detectedAt ? { dateTime: detectedAt } : {})}>{wib(detectedAt)}</time>
+        </p>
       </div>
       <button
         ref={dismissRef}

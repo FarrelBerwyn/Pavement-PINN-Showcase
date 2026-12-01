@@ -1,4 +1,6 @@
 import type { V5Case, V5Role } from '../../domain/v5/model';
+import type { V5LocationIntegrityP1Record } from '../../domain/v5/locationIntegrityP1';
+import { P1AssessmentReview, type P1AssessmentReviewProps } from './P1AssessmentReview';
 
 type EvidenceRow = { id: string; kind: string; receivedAt?: string; unavailable?: boolean };
 type WorkflowRow = { kind: string; at: string; assessmentId?: string; assessmentVersion?: number; status?: string; quality?: string; freshness?: string; previousAssessmentId?: string | null; action?: string; explanation?: string; note?: string };
@@ -25,6 +27,11 @@ export interface ProfessionalLocationIntegrityPanelProps {
   actionMessage: string;
   onSubmitAction: () => void;
   detailError?: string | null;
+  /** Normalized P1 assessment bound to this report (same id the citizen saw). */
+  p1?: V5LocationIntegrityP1Record | null;
+  p1ActionBusy?: boolean;
+  p1ActionMessage?: string;
+  onP1Action?: P1AssessmentReviewProps['onAction'];
 }
 
 const statusLabels: Record<string, string> = {
@@ -49,7 +56,7 @@ function Indicator({ title, status, detail, emphasis = 'neutral' }: { title: str
 }
 
 export function ProfessionalLocationIntegrityPanel(props: ProfessionalLocationIntegrityPanelProps) {
-  const { caseData, role, integrity, risk, fingerprint, samples, evidence, workflow, events, eventChainValid, assessments, reviewHistory, action, setAction, note, setNote, actionBusy, actionMessage, onSubmitAction, detailError } = props;
+  const { caseData, role, integrity, risk, fingerprint, samples, evidence, workflow, events, eventChainValid, assessments, reviewHistory, action, setAction, note, setNote, actionBusy, actionMessage, onSubmitAction, detailError, p1, p1ActionBusy, p1ActionMessage, onP1Action } = props;
   const latestAssessment = [...workflow].reverse().find((item) => item.kind === 'ASSESSMENT' && item.assessmentId && Number.isInteger(item.assessmentVersion));
   const latestUpdatedAt = events?.at(-1)?.server_received_at ?? caseData.createdAt;
   const overallStatus = integrity?.status ?? 'SIGNAL_UNAVAILABLE';
@@ -81,8 +88,8 @@ export function ProfessionalLocationIntegrityPanel(props: ProfessionalLocationIn
 
     <div className="grid grid-cols-2 gap-px bg-slate-700 sm:grid-cols-3 xl:grid-cols-5" data-testid="location-integrity-case-header">
       <div className="bg-[#202226] p-4"><p className="text-xs text-slate-400">Case ID</p><p className="mt-1 break-all font-semibold text-white">{caseData.publicCode}</p></div>
-      <div className="bg-[#202226] p-4"><p className="text-xs text-slate-400">Assessment version</p><p className="mt-1 font-semibold text-white">{latestAssessment?.assessmentVersion ?? 'Belum tersedia'}</p></div>
-      <div className="bg-[#202226] p-4"><p className="text-xs text-slate-400">Verification status</p><p className="mt-1 font-semibold text-white">{statusLabels[overallStatus] ?? 'Tidak tersedia'}</p></div>
+      <div className="bg-[#202226] p-4"><p className="text-xs text-slate-400">Assessment version</p><p className="mt-1 font-semibold text-white">{p1 ? `P1 v${p1.current.assessmentVersion}` : latestAssessment?.assessmentVersion ?? 'Belum tersedia'}</p></div>
+      <div className="bg-[#202226] p-4"><p className="text-xs text-slate-400">Integrity status (P1)</p><p className="mt-1 font-semibold text-white" data-testid="location-integrity-header-status">{p1 ? p1.current.detectionStatus : 'Tidak tersedia'}</p><p className="text-xs text-slate-400">Mock native: {statusLabels[overallStatus] ?? 'Tidak tersedia'}</p></div>
       <div className="bg-[#202226] p-4"><p className="text-xs text-slate-400">Pembaruan terakhir</p><p className="mt-1 break-words text-sm text-white">{when(latestUpdatedAt)}</p></div>
       <div className="col-span-2 bg-[#202226] p-4 sm:col-span-1"><p className="text-xs text-slate-400">Reviewer</p><p className="mt-1 font-semibold text-white">{role ?? 'Tidak diketahui'}</p><p className="text-xs text-slate-400">Penugasan khusus tidak tersedia pada record</p></div>
     </div>
@@ -91,13 +98,15 @@ export function ProfessionalLocationIntegrityPanel(props: ProfessionalLocationIn
       <section aria-labelledby="li-summary-title">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><h4 id="li-summary-title" className="text-base font-bold">Ringkasan integritas lokasi</h4><p className="text-sm text-slate-400">Status, ketersediaan sumber dan hasil shadow engine.</p></div><span className="text-xs text-slate-400">Diperiksa {integrity?.evaluatedAt ? when(integrity.evaluatedAt) : 'belum tersedia'}</span></div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <Indicator title="Status keseluruhan" status={statusLabels[overallStatus] ?? 'Tidak tersedia'} detail={integrity?.signalTrustLevel === 'UNVERIFIED_CLIENT_CLAIM' ? 'Klaim browser tidak membuktikan lokasi fisik.' : integrity?.limitations?.[0] ?? 'Status berasal dari assessment server.'} emphasis={overallStatus === 'MOCK_DETECTED' ? 'review' : 'neutral'} />
+          <Indicator title="Sinyal mock native & kualitas" status={statusLabels[overallStatus] ?? 'Tidak tersedia'} detail={integrity?.signalTrustLevel === 'UNVERIFIED_CLIENT_CLAIM' ? 'Klaim browser tidak membuktikan lokasi fisik.' : integrity?.limitations?.[0] ?? 'Status berasal dari assessment server.'} emphasis={overallStatus === 'MOCK_DETECTED' ? 'review' : 'neutral'} />
           <Indicator title="Sinyal GPS browser" status={samples ? `${samples.samples.length} sampel tersedia` : 'Sampel tidak tersedia'} detail="Koordinat dan sensor browser tetap merupakan klaim client; format dan urutan divalidasi server." />
           <Indicator title="Verifikasi Android native" status={nativeStatus} detail="PWA tidak dapat memanggil Android Location.isMock(). Status ini bukan bukti GPS asli." emphasis={integrity?.mockDetected === true ? 'review' : 'neutral'} />
           <Indicator title="Fingerprint provider" status={fingerprint?.status ?? 'Tidak tersedia'} detail={fingerprint?.verified ? `Event diverifikasi server · ${fingerprint.observedAt ? when(fingerprint.observedAt) : 'waktu tidak tersedia'}` : 'Provider tidak terverifikasi/tersedia; laporan tetap berjalan.'} emphasis={fingerprint?.status === 'INVALID' ? 'review' : 'neutral'} />
           <Indicator title="Shadow risk signal" status={risk ? `${risk.score}/35` : 'Belum tersedia'} detail={risk ? 'Skor sinyal heuristik, bukan peluang kesalahan pelapor dan bukan keputusan.' : 'Assessment tidak tersedia; ketiadaan data bukan hasil bersih.'} emphasis={risk?.score ? 'review' : 'neutral'} />
         </div>
       </section>
+
+      {onP1Action && <P1AssessmentReview record={p1} workflow={workflow} busy={p1ActionBusy ?? false} message={p1ActionMessage ?? ''} onAction={onP1Action} />}
 
       <section aria-labelledby="li-indicators-title">
         <div className="mb-3"><h4 id="li-indicators-title" className="text-base font-bold">Indikator bukti</h4><p className="text-sm text-slate-400">Unavailable dan missing evidence tidak diperlakukan sebagai bukti aman.</p></div>

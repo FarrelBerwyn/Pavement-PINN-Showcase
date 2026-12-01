@@ -13,6 +13,7 @@ import { accountFromProfile } from '../../app/providers/SessionProvider';
 import { signInCitizenDevice } from '../../features/authentication/deviceAccount';
 import { requestDeviceLocation } from '../../features/location/deviceLocation';
 import { apiUrl } from '../../services/api/client';
+import { WorkflowApiError } from '../../services/api/workflowClient';
 import { useLiveCases } from '../../features/roles/liveCases';
 
 /** AASHTO fourth-power law: damage per pass grows with (axle / standard axle)^4. */
@@ -255,8 +256,11 @@ export const LandingPage: React.FC = () => {
     try {
       const signed = await signInCitizenDevice(workflow.gateway);
       if (signed.account) completeLogin(accountFromProfile(signed.account), '/peta/?lapor=1');
-    } catch {
-      setError('Server sedang tidak bisa dihubungi. Coba lagi sebentar lagi.');
+    } catch (error) {
+      // A refused request is not an unreachable server: say which one it is.
+      setError(error instanceof WorkflowApiError && error.code === 'RATE_LIMITED'
+        ? 'Terlalu banyak perangkat baru dari jaringan ini dalam satu jam. Coba lagi nanti, atau gunakan jaringan lain.'
+        : 'Server sedang tidak bisa dihubungi. Coba lagi sebentar lagi.');
       setBusy(false);
     }
   };

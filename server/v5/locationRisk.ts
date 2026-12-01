@@ -38,6 +38,8 @@ export interface LocationRiskInput {
 }
 
 const EARTH_M = 6_371_000;
+/** Faster than a commercial airliner (~250 m/s), after subtracting both accuracy radii. */
+export const PHYSICALLY_IMPOSSIBLE_MPS = 300;
 export function distanceMeters(a: readonly [number, number], b: readonly [number, number]): number {
   const rad = Math.PI / 180;
   const dLat = (b[0] - a[0]) * rad;
@@ -124,13 +126,16 @@ export function assessLocationRisk(input: LocationRiskInput): LocationRiskAssess
   const received = Date.parse(input.receivedAt);
   const samples = input.samples;
   if (!samples.length) {
-    reasons.push(reason('GPS_SAMPLES_UNAVAILABLE', 1, 0.2, 5, 'No multi-sample browser location history was provided.', 'Missing samples can result from permission, device, or network conditions and say nothing about the reporter.'));
+    // Information for the reviewer, zero points: a denied location permission or a slow GPS start
+    // leaves no trail, and missing data must never raise the shadow score (as in the P1 status).
+    reasons.push(reason('GPS_SAMPLES_UNAVAILABLE', 1, 0.2, 0,'No multi-sample browser location history was provided.', 'Missing samples can result from permission, device, or network conditions and say nothing about the reporter.'));
   } else {
     const poorAccuracy = samples.filter((s) => s.accuracyM > 100).length / samples.length;
     if (poorAccuracy > 0) reasons.push(reason('GPS_QUALITY_LIMITED', poorAccuracy, 0.25, 10, `${Math.round(poorAccuracy * 100)}% of samples report accuracy above 100 m.`, 'Accuracy values are client claims and poor reception is common indoors or in dense areas.'));
     const staleCount = samples.filter((s) => !Number.isFinite(received) || received - Date.parse(s.capturedAt) > 5 * 60_000).length;
     if (staleCount) reasons.push(reason('GPS_SAMPLE_STALE', staleCount / samples.length, 0.35, 10, `${staleCount} sample(s) are older than five minutes at server receipt.`, 'Delayed upload, clock skew, or offline network can make valid samples stale.'));
     let impossiblePairs = 0;
+    let beyondAnyVehicle = 0;
     let pairs = 0;
     for (let i = 1; i < samples.length; i++) {
       const a = samples[i - 1], b = samples[i];
@@ -138,9 +143,14 @@ export function assessLocationRisk(input: LocationRiskInput): LocationRiskAssess
       if (seconds <= 0 || seconds > 15 * 60) continue; // long network/capture gaps are inconclusive
       pairs++;
       const uncertaintyAdjusted = Math.max(0, distanceMeters([a.lat, a.lon], [b.lat, b.lon]) - a.accuracyM - b.accuracyM);
-      if (uncertaintyAdjusted / seconds > 70) impossiblePairs++;
+      const speed = uncertaintyAdjusted / seconds;
+      if (speed > 70) impossiblePairs++;
+      if (speed > PHYSICALLY_IMPOSSIBLE_MPS) beyondAnyVehicle++;
     }
-    if (impossiblePairs) reasons.push(reason('SAMPLE_MOVEMENT_IMPLAUSIBLE', impossiblePairs / Math.max(1, pairs), 0.55, 20, `${impossiblePairs} adjacent sample pair(s) exceed 70 m/s after subtracting reported accuracy radii.`, 'Reported coordinates and accuracy are untrusted; unusual transport, poor accuracy, or timestamps can distort speed.'));
+    // Above PHYSICALLY_IMPOSSIBLE_MPS one pair is enough: diluting it by the number of normal pairs
+    // let a single multi-kilometre jump among steady readings stay below the warning threshold.
+    const movementSignal = beyondAnyVehicle ? 1 : impossiblePairs / Math.max(1, pairs);
+    if (impossiblePairs) reasons.push(reason('SAMPLE_MOVEMENT_IMPLAUSIBLE', movementSignal, 0.55, 20, `${impossiblePairs} adjacent sample pair(s) exceed 70 m/s after subtracting reported accuracy radii${beyondAnyVehicle ? `; ${beyondAnyVehicle} exceed ${PHYSICALLY_IMPOSSIBLE_MPS} m/s, faster than any ground or commercial air travel` : ''}.`, 'Reported coordinates and accuracy are untrusted; unusual transport, poor accuracy, or timestamps can distort speed, and a single receiver glitch can produce one far-off fix.'));
     reasons.push(...syntheticPatternReasons(samples));
   }
 

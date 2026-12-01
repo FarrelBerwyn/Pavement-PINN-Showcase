@@ -177,11 +177,13 @@ export function CaseScreen({ id }: { id: string }) {
 function FraudReviewDetail({ c }: { c: StaffCase }) {
   const { role } = useV5();
   const { data, error, reload: reloadEvents } = useLoad(() => v5<{ events: { seq: number; type: string; actor: { role: string }; server_received_at: string; payload: Record<string, unknown> }[]; verify: { ok: boolean } }>(`/cases/${c.id}/events`), [c.id]);
-  const { data: detail, error: detailError, reload: reloadDetail } = useLoad(() => v5<{ locationIntegrity: V5Case['locationIntegrity']; locationRiskAssessment: V5Case['locationRiskAssessment']; browserDeviceIntelligence: V5Case['browserDeviceIntelligence']; locationSamples: V5Case['locationSamples']; integrityWorkflow?: { kind: string; at: string; assessmentId?: string; assessmentVersion?: number; status?: string; quality?: string; freshness?: string; previousAssessmentId?: string | null; action?: string; explanation?: string; note?: string }[]; evidence: { id: string; kind: string; stage: string | null; receivedAt?: string; claimedCaptureTime?: string | null; gps?: { accuracyM: number } | null; checks?: Record<string, string>; warnings?: string[]; ai?: { status: string; modelId: string | null; detections: { label: string; taxonomyCode: string; confidence: number }[] }; imageUrl?: string; unavailable?: boolean }[]; duplicates: { publicCode: string; state: string; distanceM: number }[] }>(`/cases/${c.id}/review-detail`), [c.id]);
+  const { data: detail, error: detailError, reload: reloadDetail } = useLoad(() => v5<{ locationIntegrity: V5Case['locationIntegrity']; locationIntegrityP1?: V5Case['locationIntegrityP1'] | null; locationRiskAssessment: V5Case['locationRiskAssessment']; browserDeviceIntelligence: V5Case['browserDeviceIntelligence']; locationSamples: V5Case['locationSamples']; integrityWorkflow?: { kind: string; at: string; assessmentId?: string; assessmentVersion?: number; assessmentKind?: string; status?: string; quality?: string; freshness?: string; previousAssessmentId?: string | null; action?: string; explanation?: string; note?: string }[]; evidence: { id: string; kind: string; stage: string | null; receivedAt?: string; claimedCaptureTime?: string | null; gps?: { accuracyM: number } | null; checks?: Record<string, string>; warnings?: string[]; ai?: { status: string; modelId: string | null; detections: { label: string; taxonomyCode: string; confidence: number }[] }; imageUrl?: string; unavailable?: boolean }[]; duplicates: { publicCode: string; state: string; distanceM: number }[] }>(`/cases/${c.id}/review-detail`), [c.id]);
   const [integrityAction, setIntegrityAction] = useState('REQUEST_MORE_EVIDENCE');
   const [integrityNote, setIntegrityNote] = useState('');
   const [integrityActionMessage, setIntegrityActionMessage] = useState('');
   const [integrityActionBusy, setIntegrityActionBusy] = useState(false);
+  const [p1ActionBusy, setP1ActionBusy] = useState(false);
+  const [p1ActionMessage, setP1ActionMessage] = useState('');
   const history = c.fraudReview?.history ?? [];
   const assessments = c.riskAssessments ?? [];
   const integrityWorkflow = detail?.integrityWorkflow ?? [];
@@ -203,6 +205,19 @@ function FraudReviewDetail({ c }: { c: StaffCase }) {
       reloadDetail();
     } catch (err) { setIntegrityActionMessage(err instanceof Error ? err.message : 'Tindakan tidak dapat dicatat.'); }
     finally { setIntegrityActionBusy(false); }
+  };
+  // Reviewer decision on the P1 assessment the citizen saw; a separate audit event, never an edit.
+  const submitP1Action = async (request: { assessmentId: string; assessmentVersion: number; action: string; note: string }) => {
+    if (p1ActionBusy) return;
+    setP1ActionBusy(true);
+    setP1ActionMessage('');
+    try {
+      const response = await v5<{ message: string }>(`/cases/${c.id}/location-integrity/reviewer-action`, { assessmentId: request.assessmentId, assessmentVersion: request.assessmentVersion, action: request.action, ...(request.note ? { note: request.note } : {}) }, crypto.randomUUID().replaceAll('-', ''));
+      setP1ActionMessage(response.message);
+      reloadEvents();
+      reloadDetail();
+    } catch (err) { setP1ActionMessage(err instanceof Error ? err.message : 'Tindakan tidak dapat dicatat.'); }
+    finally { setP1ActionBusy(false); }
   };
   return <Card title="Pemeriksaan laporan dan audit" testId="v5-fraud-review-detail">
     <p>Status kasus: {stateWord(c)} · Review: {c.fraudReview?.status} · Risiko {c.fraudReview?.level} ({c.fraudReview?.score})</p>
@@ -236,6 +251,10 @@ function FraudReviewDetail({ c }: { c: StaffCase }) {
       actionMessage={integrityActionMessage}
       onSubmitAction={() => void submitIntegrityAction()}
       detailError={detailError?.message}
+      p1={detail?.locationIntegrityP1 ?? null}
+      p1ActionBusy={p1ActionBusy}
+      p1ActionMessage={p1ActionMessage}
+      onP1Action={(request) => void submitP1Action(request)}
     />
   </Card>;
 }

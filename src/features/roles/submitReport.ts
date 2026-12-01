@@ -1,6 +1,7 @@
 /** A citizen report through the real path: one-time code, evidence checks, then the case. */
 import { ensureDeviceSession, v5 } from './api';
 import { fingerprintEventId } from '../../services/fingerprintProvider';
+import type { P1CitizenView, P1DetectionStatus } from '../../domain/v5/locationIntegrityP1';
 
 const MAX_BYTES = 500 * 1024;
 const MAX_EDGE = 1600;
@@ -36,7 +37,8 @@ export interface ReportSubmission {
   accuracyM: number | null;
   locationSource: 'device_gps' | 'map_pin' | 'manual';
   locationCapturedAt: string | null;
-  locationConfirmation: { confirmed: boolean; at: string };
+  /** Bound server-side to the preflight assessment the citizen saw; omitted fields mean "no preflight". */
+  locationConfirmation: { confirmed: boolean; at: string; assessmentId?: string; assessmentVersion?: number; acknowledgedStatus?: P1DetectionStatus };
   captureSessionId?: string;
   gpsSamples?: { lat: number; lon: number; accuracyM: number; t: number; speedMps: number | null; altitudeM: number | null; headingDeg: number | null; sequence: number }[];
   classGuess: string | null;
@@ -48,13 +50,20 @@ export interface ReportSubmission {
 export interface CitizenLocationIntegritySummary {
   assessmentId: string | null;
   assessmentVersion: number | null;
+  /** Server time of the assessment (ISO). Optional: older servers and stored replies lack it. */
+  assessedAt?: string | null;
   status: 'NORMAL_SIGNAL' | 'MOCK_DETECTED' | 'SUSPICIOUS' | 'SIGNAL_UNAVAILABLE';
   quality: 'LOW_ACCURACY' | 'NOT_ASSESSED';
   freshness: 'STALE_OR_INVALID' | 'UNAVAILABLE' | 'NOT_ASSESSED';
   reasonCodes: string[];
 }
 
-export async function submitReport(r: ReportSubmission): Promise<{ caseId: string; publicCode: string; locationIntegrity: CitizenLocationIntegritySummary }> {
+/** Persisted submission assessment (citizen projection) plus the preflight id the confirmation was bound to. */
+export type SubmittedP1View = P1CitizenView & { confirmedAssessmentId: string | null };
+
+export interface SubmittedReport { caseId: string; publicCode: string; locationIntegrity: CitizenLocationIntegritySummary; locationIntegrityP1?: SubmittedP1View | null }
+
+export async function submitReport(r: ReportSubmission): Promise<SubmittedReport> {
   await ensureDeviceSession();
   const captureSessionId = r.captureSessionId ?? crypto.randomUUID();
   const idempotencyKey = crypto.randomUUID().replaceAll('-', '');
@@ -73,7 +82,7 @@ export async function submitReport(r: ReportSubmission): Promise<{ caseId: strin
     gpsSamples: r.gpsSamples,
     clientTime: r.locationCapturedAt ?? new Date().toISOString()
   });
-  return v5<{ caseId: string; publicCode: string; locationIntegrity: CitizenLocationIntegritySummary }>('/cases', {
+  return v5<SubmittedReport>('/cases', {
     mode: r.trace ? 'TRACE' : 'SINGLE',
     evidenceIds: [evidence.id, ...r.extraEvidenceIds],
     lat: r.latitude,

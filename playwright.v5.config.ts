@@ -73,7 +73,9 @@ export default defineConfig({
     {
       command: 'node dist/server.cjs',
       url: `http://127.0.0.1:${APP_PORT}/api/health`,
-      env: { DATA_DIR, PORT: String(APP_PORT), VITE_BASE_PATH: '/', NODE_ENV: 'production', NODE_TEST_CONTEXT: 'playwright', DEMO_AUTH: 'false', INFERENCE_URL: `http://127.0.0.1:${PY_PORT}`, PLAYWRIGHT_CHROMIUM_EXECUTABLE: chrome ?? '' },
+      // Every spec is a new citizen device from 127.0.0.1; the production default (10 registrations per
+      // address per hour) would refuse the 11th. Raised for this isolated test server only.
+      env: { DATA_DIR, PORT: String(APP_PORT), VITE_BASE_PATH: '/', NODE_ENV: 'production', NODE_TEST_CONTEXT: 'playwright', DEMO_AUTH: 'false', WORKFLOW_REGISTER_LIMIT: '500', INFERENCE_URL: `http://127.0.0.1:${PY_PORT}`, PLAYWRIGHT_CHROMIUM_EXECUTABLE: chrome ?? '' },
       reuseExistingServer: false,
       timeout: 180_000
     }
