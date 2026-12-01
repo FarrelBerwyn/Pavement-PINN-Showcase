@@ -52,3 +52,6 @@ log-pepper
 code-pepper
 .claude/settings.local.json
 /secrets/
+
+# Intel GPU compiler (IGC) diagnostics written when OpenVINO compiles for the iGPU
+kernel.errors.txt

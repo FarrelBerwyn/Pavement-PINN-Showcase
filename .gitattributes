@@ -3,3 +3,7 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 Caddyfile text eol=lf
+# Compose files, CI workflows and model metadata are read on Linux and by tests that match "\n".
+# Without this, a Windows checkout (core.autocrlf=true) writes them with CRLF.
+*.yml text eol=lf
+*.yaml text eol=lf

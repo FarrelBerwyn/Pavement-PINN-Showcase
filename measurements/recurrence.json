@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-11-26T06:42:01.259Z",
-  "commit": "bdc246d",
+  "measuredAt": "2026-12-01T08:28:43.323Z",
+  "commit": "0eaa3e1",
   "label": "TERUKUR",
   "definition": "Perbaikan = RESOLVE terverifikasi. Berulang = laporan baru <= 10 m atau konfirmasi warga 'berlubang lagi'. Penyebut = perbaikan yang sudah teramati selama jendela penuh atau gagal di dalamnya.",
   "repairs": 0,
